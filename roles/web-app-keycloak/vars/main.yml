@@ -153,7 +153,8 @@ KEYCLOAK_LOGOUT_EVERYWHERE_URL: >-
   {{ (lookup('landing_url', 'web-app-dashboard') ~ lookup('config', 'web-app-dashboard', 'services.sso.oidc.logout_everywhere'))
      if (KEYCLOAK_LOGOUT_EVERYWHERE_ENABLED | bool) else '' }}
 KEYCLOAK_BACKCHANNEL_LOGOUT_URLS: "{{ KEYCLOAK_DICTIONARY_REALM.clients | kc_backchannel_logout_urls }}"
-KEYCLOAK_ADMIN_NETWORKS: "{{ lookup('config', application_id, 'services.keycloak.admin.allowed_networks') | kc_admin_networks }}"
+KEYCLOAK_PLAYWRIGHT_RUNNER_SOURCE: "{{ 'tor' if (domain | network_of) == 'tor' else 'docker' }}"
+KEYCLOAK_ADMIN_RESTRICTED: "{{ not lookup('access_classes')[lookup('config', application_id, 'routes') | access_edge_route_class(hostvars[ACCESS_EDGE_HOST], application_id, 'admin')].any }}"
 KEYCLOAK_CLIENT: "{{ lookup('form_values', application_id, 'client') }}"
 KEYCLOAK_REDIRECT_URIS: "{{ KEYCLOAK_CLIENT.redirect_uris }}"
 KEYCLOAK_SAML_APPS: >-

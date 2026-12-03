@@ -33,7 +33,8 @@
     system_service_tpl_exec_start: >
       {{ system_service_script_exec }}
       --targets '{{ lookup('applications') | web_health_expectations(www_enabled=WWW_REDIRECT_ENABLED | bool, group_names=lookup('deployment').deployed, primary_domain=DOMAIN_PRIMARY,
-      node_onion=lookup('config', 'svc-net-tor', 'services.tor.node', ''), served_domains=lookup('domains'))
+      node_onion=lookup('config', 'svc-net-tor', 'services.tor.node', ''), served_domains=lookup('domains'),
+      public_narrowed=not lookup('access_classes').public.any)
       | web_health_targets(lookup('applications'), lookup('domains'), TLS_ENABLED, DIR_COMPOSITIONS, APP_CONTROL_STATE_FILE) | to_json }}'
       --status-file '{{ lookup('nginx', 'files.health_status') }}'
       --status-applications '{{ lookup('docker_cards', 'roles') | map(attribute='id') | list | to_json }}'

@@ -23,6 +23,7 @@ REAL = (
     STACK / "filter_plugins/front_proxy_batch.py",
     STACK / "filter_plugins/front_proxy_unserved.py",
     Path("tasks/utils/once/flag.yml"),
+    Path("group_vars/all/09_access.yml"),
     Path("group_vars/all/24_stack.yml"),
 )
 WARM = (
@@ -69,6 +70,12 @@ STUB_WARM = """---
     stub_events: "{{ stub_events + ['warm:' ~ role_name] }}"
 
 - include_tasks: utils/once/flag.yml
+"""
+
+STUB_ACCESS = """---
+- name: Record the access.conf render and its reload
+  ansible.builtin.set_fact:
+    stub_events: "{{ stub_events + ['access'] }}"
 """
 
 STUB_FRONT_BASE = """---
@@ -234,6 +241,10 @@ def _build(workdir: Path, *, guard: bool) -> None:
     for role, tasks in WARM:
         _write(workdir / "roles" / role / "tasks" / tasks, STUB_WARM)
     _write(workdir / "roles/sys-stk-front-base/tasks/once.yml", STUB_FRONT_BASE)
+    _write(
+        workdir / "roles/sys-svc-webserver-core/tasks/utils/access_conf.yml",
+        STUB_ACCESS,
+    )
     _write(workdir / "lookup/stack_batch.py", STUB_LATE_LOOKUP)
     _write(
         workdir / "inventory.ini",
@@ -428,6 +439,7 @@ class TestFrontBatchRun(unittest.TestCase):
                 ),
                 _front(BETA),
                 "reload",
+                "access",
                 _front(NESTED),
                 "reload",
             ],

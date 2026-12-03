@@ -28,6 +28,7 @@ from utils.cache.yaml import load_yaml_str
 from utils.roles import lifecycle
 from utils.roles.mapping import (
     ROLE_FILE_META_MAIN,
+    ROLE_FILE_META_ROUTES,
     ROLE_FILE_META_SERVICES,
     ROLE_FILE_META_VARIANTS,
 )
@@ -434,6 +435,9 @@ class TestVariantTopLevelKeys(unittest.TestCase):
     where nothing reads it: the deploy stays green and the override is
     silently dropped. That is how `compose:` no-opped, and how `credentials:`
     survived the move to `secrets.credentials` (commit 8a812c20e)."""
+
+    def test_routes_is_a_payload_root(self):
+        self.assertIn(Path(ROLE_FILE_META_ROUTES).stem, _legal_variant_roots())
 
     def test_variant_top_level_keys_are_payload_roots(self):
         legal = _legal_variant_roots()

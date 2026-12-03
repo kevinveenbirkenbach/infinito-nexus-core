@@ -797,6 +797,45 @@ class TestWebHealthExpectationsFilter(unittest.TestCase):
         )
         self.assertEqual(out, {})
 
+    def _routed_app(self, routes):
+        self._configure_returns(
+            {
+                ("app-a", "domains.canonical"): ["a.example.org"],
+                ("app-a", "domains.aliases"): ["alias.example.org"],
+                ("app-a", "server.status_codes"): {"default": 200},
+                ("app-a", "routes"): routes,
+            }
+        )
+        return {"app-a": {}}
+
+    @staticmethod
+    def _expects_refusal(out) -> bool:
+        return 403 in out["a.example.org"]
+
+    def test_a_narrowed_route_keeps_the_expectation(self):
+        apps = self._routed_app({})
+        plain = self.mod.web_health_expectations(apps, group_names=["app-a"])
+        apps = self._routed_app(
+            {"paths": {"api": {"location": "^~ /api/", "class": "internal"}}}
+        )
+        routed = self.mod.web_health_expectations(apps, group_names=["app-a"])
+        self.assertEqual(routed, plain)
+        self.assertFalse(self._expects_refusal(routed))
+
+    def test_a_narrowed_public_expects_403(self):
+        apps = self._routed_app({})
+        out = self.mod.web_health_expectations(
+            apps, group_names=["app-a"], public_narrowed=True
+        )
+        self.assertTrue(self._expects_refusal(out))
+        self.assertIn(200, out["a.example.org"])
+        self.assertEqual(out["alias.example.org"], [301])
+
+    def test_the_health_check_catches_a_narrowed_public_without_403(self):
+        apps = self._routed_app({})
+        without_rule = self.mod.web_health_expectations(apps, group_names=["app-a"])
+        self.assertFalse(self._expects_refusal(without_rule))
+
 
 if __name__ == "__main__":
     unittest.main()

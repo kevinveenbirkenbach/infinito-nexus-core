@@ -22,6 +22,7 @@ This role deploys LiteLLM as a shared gateway container in Compose and Swarm dep
 - **File-based model list:** The model list is mounted as a read-only config file, with database-stored model entries turned off.
 - **No stored prompts:** The spend logs keep each request's usage and cost but never its prompt or reply (`store_prompts_in_spend_logs: false`), so a consumer's question does not outlive the request in the gateway's database.
 - **Managed credentials:** The gateway master key and the admin UI password are generated and kept as role credentials, and the admin UI username is the platform administrator name.
+- **Internal port:** [meta/routes.yml](meta/routes.yml) classes the published `http` port `internal`. In swarm the ingress guard of [svc-swarm-node](../svc-swarm-node/README.md) admits the sources of that class on the port besides the cluster, so a mesh consumer that is no swarm peer reaches the gateway and every other source stays dropped. Compose keeps its loopback and mesh bind, which admits no other source. See [Access Classes](../sys-svc-proxy/README.md#access-classes).
 
 ## Central gateway for several hosts
 

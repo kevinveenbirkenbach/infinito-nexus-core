@@ -162,6 +162,9 @@ COMMON = {
     ),
     "SWARM_INGRESS_PEER_ADDRESSES": swarm_node_addresses(["10.0.0.2"]),
     "SWARM_ONION_GUARDED_PORTS": [389, 3306],
+    "SWARM_ACCESS_PORTS": [
+        {"protocol": "tcp", "port": 8081, "ipv4": ["10.100.0.0/16"], "ipv6": []}
+    ],
     **_incus_variables(),
     **_proxmox_variables(),
 }

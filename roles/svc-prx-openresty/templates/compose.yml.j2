@@ -17,7 +17,8 @@
     {{ lookup('container_ports',
               {'service': 'openresty', 'protocol': 'http', 'mode': 'host'},
               {'service': 'openresty', 'protocol': 'https', 'mode': 'host'},
-              *query('stream_relay_ports')) | indent(4) }}
+              *(([{'service': 'openresty', 'protocol': 'http_onion', 'mode': 'host', 'container': 'same'}] if ACCESS_ONION_ENABLED | bool else [])
+                + query('stream_relay_ports'))) | indent(4) }}
     {{ lookup('container_extra_hosts', extra_hosts=['host.docker.internal:host-gateway']) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
     {% else %}

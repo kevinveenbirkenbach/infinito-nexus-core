@@ -102,26 +102,32 @@ applications:
 
 ## Admin Console Access
 
-`services.keycloak.admin.allowed_networks` limits every path under `/admin`, which carries the admin console and the admin REST API under `/admin/realms`, to the listed source networks. Each entry is an IPv4 or IPv6 address or a CIDR block. The vhost renders one `allow` per entry followed by `deny all`, so any other client gets `403`. The list ships empty, and an empty list leaves `/admin` open. Declare it in the inventory:
+[meta/routes.yml](meta/routes.yml) declares two routes of class `administrator` (see [Access Classes](../sys-svc-proxy/README.md#access-classes)):
 
-```yaml
-applications:
-  web-app-keycloak:
-    services:
-      keycloak:
-        admin:
-          allowed_networks:
-            - 203.0.113.0/24
-            - 2001:db8::/48
+| Route | Location | Renders |
+|---|---|---|
+| `admin` | `^~ /admin` | always; covers the admin console and the admin REST API |
+| `master_realm` | `^~ /realms/master/` | only while the platform realm is not `master`, because restricting the platform realm would break every login |
+
+`administrator` ships as `[any]`, so nothing is locked by default. Narrow it with `infinito access`, either for every route of the class or for one route:
+
+```bash
+infinito access --inventory <inventory> --host-vars-dir <host_vars> source add office-vpn 203.0.113.0/24
+infinito access --inventory <inventory> --host-vars-dir <host_vars> class administrator --add office-vpn
+infinito access --inventory <inventory> --host-vars-dir <host_vars> class administrator --remove any
+infinito access --inventory <inventory> --host-vars-dir <host_vars> route web-app-keycloak admin internal
 ```
 
-The OIDC endpoints under `/realms/` and the static assets under `/resources/` stay public.
+The OIDC endpoints of the platform realm under `/realms/` and the static assets under `/resources/` stay public.
 
-The deploy's `kcadm.sh` logins need no entry: every one, including the ones `web-app-opentalk` and `web-app-mattermost` make, runs inside the Keycloak container against `KEYCLOAK_SERVER_INTERNAL_URL`. While the list is set, `/` redirects to the account console of the platform realm instead of to `/admin/`, so the CSP health check and the proxy probe, which request `/` from the host itself, need no entry either. Clients that call `/admin` through the public URL need their source network in the list:
+The deploy's `kcadm.sh` logins are never refused: every one, including the ones `web-app-opentalk` and `web-app-mattermost` make, runs inside the Keycloak container against `KEYCLOAK_SERVER_INTERNAL_URL`. While the class of `admin` lacks `any` (`KEYCLOAK_ADMIN_RESTRICTED`), `/` redirects to the account console of the platform realm instead of to `/admin/`, so the CSP health check and the proxy probe, which request `/` from the host itself, stay green. Clients that call `/admin` through the public URL need a source in the class:
 
-- The OpenTalk controller's user search calls the admin REST API from its container, so the vhost sees the container's Docker network address. `NETWORK_INTERNAL_CIDRS` covers the loopback and private ranges those addresses come from.
-- Onion visitors reach the vhost from the Tor daemon's address.
+- The OpenTalk controller's user search calls the admin REST API from its container, which the `docker` source covers.
+- [web-svc-access-request](../web-svc-access-request/README.md) grants and revokes role groups through `OIDC.URL`, [svc-ai-agent-broker](../svc-ai-agent-broker/README.md) reads memberships, and the Semaphore templates `usage` and `export` read users, all through the public URL from their containers. The `docker` source covers them too; a class without it breaks them without a deploy error.
+- Onion visitors arrive on the edge's onion listener, which only the `tor` source admits.
 - The Playwright suites of several roles read and change realm groups through the admin REST API.
+
+Variant 2 sets both routes to `internal`. Its Playwright suite renders `ACCESS_ADMIN_EXPECTED` from `lookup('access_admits', ...)` for the runner's source: the clearnet pass (source `docker`) proves the admin console opens, the onion pass (source `tor`, through the Tor SOCKS proxy) proves the IP-refusal page, in compose and swarm alike. The deploy refuses an inventory that sets `services.keycloak.admin`, a key this role does not read; restrict the admin console through `routes.paths.admin` instead. The admin-console specs run only while the console is expected to open.
 
 Keycloak 26.8.2 answers `401` to an admin REST API call whose token lacks the built-in client scope `kc-admin-api`, so the clients whose service accounts call that API, `usage`, `workspace-members`, `export` and `opentalk-controller`, carry it as a default client scope, and [admin_api_scope.yml](tasks/utils/admin_api_scope.yml) stops a deploy whose realm lacks it instead of creating a look-alike. A user's token reaches that API only through an oauth2-proxy gate client that lists the scope under `services.sso.oauth2.client.scopes` (see [OAuth2 Proxy Gate](#oauth2-proxy-gate)); the shared client never carries it.
 

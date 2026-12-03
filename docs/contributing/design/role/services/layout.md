@@ -16,6 +16,7 @@ All role-owned metadata lives under `roles/<role>/meta/<topic>.yml`.
 | `meta/users.yml`         | Role-local user definitions. File root IS the users map (no `users:` wrapper).                                                                     |
 | `meta/secrets.yml`        | Credential schema definitions and runtime credential values.                                                                                       |
 | `meta/info.yml`          | Optional. Descriptive role-level metadata (`logo`, `homepage`, `video`). File root IS `applications.<app>.info` (no `info:` wrapper). |
+| `meta/routes.yml`        | Optional. Access class per route (`paths.<name>.{location,class,enabled,vhost}`) and per published port (`ports.<service>.<port key>`). File root IS `applications.<app>.routes`. See [sys-svc-proxy](../../../../../roles/sys-svc-proxy/README.md). |
 | `meta/variants.yml`      | Optional. Variant overrides deep-merged over the assembled application payload (used by `svc-ai-ollama`, `web-app-phpmyadmin`).                   |
 
 Ansible only auto-loads `meta/main.yml`.

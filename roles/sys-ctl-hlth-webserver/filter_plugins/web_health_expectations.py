@@ -134,8 +134,12 @@ def web_health_expectations(
     primary_domain=None,
     node_onion=None,
     served_domains=None,
+    public_narrowed: bool = False,
 ):
     """Produce a **flat mapping**: domain -> [expected_status_codes].
+
+    Args:
+        public_narrowed: whether the access class ``public`` lacks ``any``.
 
     Selection (REQUIRED):
       - `group_names` must be provided and non-empty.
@@ -218,6 +222,10 @@ def web_health_expectations(
         if names and role_handover({"networks": networks}, app=app_id):
             canonical = network_of(names[0])
             app_exp.update({d: [302] for d in names if network_of(d) != canonical})
+
+    if public_narrowed:
+        for app_exp in per_app.values():
+            app_exp.update({d: sorted({*codes, 403}) for d, codes in app_exp.items()})
 
     expectations = {}
     for app_id, app_exp in per_app.items():

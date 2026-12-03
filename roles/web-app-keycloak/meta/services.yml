@@ -92,8 +92,6 @@ keycloak:
   accounts:
     system:
       username: "{{ SOFTWARE_NAME | replace('.', '_') | lower }}"
-  admin:
-    allowed_networks: []
   client:
     ids:
       - "{{ OIDC.CLIENT.ID }}"

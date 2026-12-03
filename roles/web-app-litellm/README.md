@@ -22,6 +22,7 @@ This role deploys the LiteLLM admin UI as the browser-facing entry point of the 
 - **Dashboard tile:** The application contributes a dashboard card when the platform dashboard is part of the deployment.
 - **Guest smoke test:** A Playwright spec asserts that the UI answers behind the proxy and gates unauthenticated visitors: it expects the handover to Keycloak when SSO is on and the UI's own password form when it is off.
 - **SSO round-trip test:** `test-oidc-login.js` drives `/sso/key/generate` through the Keycloak login form and asserts the UI no longer falls back to its own password gate.
+- **Internal API by default:** [meta/routes.yml](meta/routes.yml) is an allowlist. The route `gateway` at `/` classes every path `internal`, so new API paths of LiteLLM stay internal too; only the UI and the management calls it makes (`= /`, `/ui`, `/sso/`, `/login`, `/fallback/`, the UI config, `/get/`, `/key/`, `/v2/key/`, `/user/`, `/team/`, `/organization/`, `/model/`, `/v2/model/`, `/model_group/`, `/spend/`, `/global/`, `/budget/`) are `public`. Any other source gets `403` with the IP-refusal page on the API. The UI also lists models through `/models` and `/v1/models`, so outside `internal` those views stay empty until the operator widens the class with `infinito access route web-app-litellm gateway <class>`. See [Access Classes](../sys-svc-proxy/README.md#access-classes).
 
 ## Further Resources
 
