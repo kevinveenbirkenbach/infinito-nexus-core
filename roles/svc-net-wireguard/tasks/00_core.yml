@@ -12,10 +12,13 @@
   ansible.builtin.fail:
     msg: >-
       {{ inventory_hostname }} is to carry WireGuard but its inventory declares
-      no WireGuard mesh. Run cli.administration.inventory.mesh over every
-      inventory of this deploy before the play; the mesh is written by that one
-      cross-host pass, never by this role.
-  when: WIREGUARD_MESH_NAMES | length == 0
+      no WireGuard mesh and no enabled networks.provider. Run
+      cli.administration.inventory.mesh over every inventory of this deploy
+      before the play; the mesh is written by that one cross-host pass, never
+      by this role.
+  when:
+    - WIREGUARD_MESH_NAMES | length == 0
+    - not WIREGUARD_PROVIDER_ENABLED | bool
 
 - name: "📦 Install the WireGuard tooling"
   package_install: # nocheck: package-install the mesh bootstrap runs before the update role and the batch run
@@ -37,7 +40,7 @@
       - getent
       - ahostsv4
       - "{{ endpoint }}"
-  loop: "{{ WIREGUARD_DIALLED_ENDPOINTS }}"
+  loop: "{{ WIREGUARD_RESOLVED_ENDPOINTS }}"
   loop_control:
     loop_var: endpoint
   register: wireguard_underlay_lookup
@@ -53,12 +56,13 @@
   ansible.builtin.fail:
     msg: >-
       {{ unresolved | join(', ') }} resolved to no IPv4 address on
-      {{ inventory_hostname }}. The mesh underlay is IPv4: give the name an A
+      {{ inventory_hostname }}. The underlay is IPv4: give the name an A
       record this host's resolver answers, give the host an IPv4 address, or
       pass the peer's IPv4 address as --endpoint to
-      cli.administration.inventory.mesh.
+      cli.administration.inventory.mesh, or the provider's as
+      networks.provider.endpoint.host.
   vars:
-    unresolved: "{{ WIREGUARD_DIALLED_ENDPOINTS | reject('in', wireguard_underlay) | list }}"
+    unresolved: "{{ WIREGUARD_RESOLVED_ENDPOINTS | reject('in', wireguard_underlay) | list }}"
   when: unresolved | length > 0
 
 - name: "🔍 Detect the path MTU the tunnel has to fit inside"
@@ -116,14 +120,14 @@
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
   register: wireguard_rendered
 
-- name: "🔀 Enable forwarding on the hub"
+- name: "🔀 Enable forwarding on the hub and for the provider scope"
   ansible.builtin.include_role:
     name: sys-sysctl
   vars:
     sys_sysctl_owner: "{{ WIREGUARD_SYSCTL_OWNER }}"
     sys_sysctl_parameters: "{{ WIREGUARD_SYSCTL_PARAMETERS }}"
     sys_sysctl_retired_files: "{{ WIREGUARD_SYSCTL_RETIRED_FILES }}"
-  when: WIREGUARD_IS_HUB | bool
+  when: WIREGUARD_SYSCTL_PARAMETERS | length > 0
 
 - name: "🚿 Bring every rendered interface up"
   ansible.builtin.include_tasks: utils/interface_up.yml
@@ -133,3 +137,7 @@
 
 - name: "✅ Gate: prove the layer works before anything depends on it"
   ansible.builtin.include_tasks: 01_gate.yml
+
+- name: "🚇 Bring the provider tunnel up behind its killswitch"
+  ansible.builtin.include_tasks: 02_provider.yml
+  when: WIREGUARD_PROVIDER_ENABLED | bool

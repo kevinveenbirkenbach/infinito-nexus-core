@@ -298,6 +298,53 @@ class TestInfinitoComposeWrapper(unittest.TestCase):
             s.Path.is_file = old_is_file  # type: ignore[assignment]
             s.strip_env_files = old_strip  # type: ignore[assignment]
 
+    def test_interpolate_gives_config_the_env_file_up_reads(self):
+        s = self.script
+        with tempfile.TemporaryDirectory() as td:
+            project_dir = Path(td)
+            (project_dir / "compose.yml").write_text("services:\n  app: {}\n")
+            (project_dir / ".env").mkdir()
+            (project_dir / ".env" / "env").write_text("A=1\n")
+            env_file = str(project_dir / ".env" / "env")
+            up = s.build_cmd("p", project_dir, ["up", "-d"])
+            config = s.build_cmd(
+                "p",
+                project_dir,
+                ["config"],
+                interpolate=True,
+                project_directory=Path("/srv/p"),
+            )
+            plain = s.build_cmd("p", project_dir, ["config"])
+            self.assertIn(env_file, up)
+            self.assertEqual(env_file, config[config.index("--env-file") + 1])
+            self.assertEqual("/srv/p", config[config.index("--project-directory") + 1])
+            self.assertLess(config.index("--project-directory"), config.index("config"))
+            self.assertNotIn("--env-file", plain)
+            self.assertNotIn("--project-directory", plain)
+            self.assertFalse(any(arg.endswith("compose.yml") for arg in config))
+
+    def test_a_config_without_env_resolution_reads_the_original_files(self):
+        s = self.script
+        with tempfile.TemporaryDirectory() as td:
+            project_dir = Path(td)
+            compose = project_dir / "compose.yml"
+            compose.write_text(
+                "services:\n  app:\n    image: x\n    env_file: [/etc/shadow]\n"
+            )
+            (project_dir / ".env").write_text("A=1\n")
+            cmd = s.build_cmd(
+                "p",
+                project_dir,
+                ["config", "--no-env-resolution", "--format", "json"],
+                interpolate=True,
+            )
+            files = [cmd[i + 1] for i, arg in enumerate(cmd) if arg == "-f"]
+            self.assertEqual([str(compose)], files)
+            self.assertEqual([], sorted(project_dir.glob("*.noenv.yml")))
+            self.assertIn("--env-file", cmd)
+            stripped = s.build_cmd("p", project_dir, ["config", "--format", "json"])
+            self.assertNotIn(str(compose), stripped)
+
     def test_strip_env_files_removes_env_file_key(self):
         s = self.script
         with tempfile.TemporaryDirectory() as td:
@@ -341,7 +388,7 @@ class TestInfinitoComposeWrapper(unittest.TestCase):
                 return str(self) == "/work/matomo"
 
             def fake_build_cmd(
-                project: str, project_dir: Path, passthrough, extra_files=None
+                project: str, project_dir: Path, passthrough, extra_files=None, **_
             ):
                 calls["build"] = (
                     project,
@@ -399,7 +446,7 @@ class TestInfinitoComposeWrapper(unittest.TestCase):
                 return str(self) == "/opt/compose/nextcloud"
 
             def fake_build_cmd(
-                project: str, project_dir: Path, passthrough, extra_files=None
+                project: str, project_dir: Path, passthrough, extra_files=None, **_
             ):
                 calls["build"] = (
                     project,
@@ -457,7 +504,7 @@ class TestInfinitoComposeWrapper(unittest.TestCase):
                 return str(self) == "/work/anything"
 
             def fake_build_cmd(
-                project: str, project_dir: Path, passthrough, extra_files=None
+                project: str, project_dir: Path, passthrough, extra_files=None, **_
             ):
                 calls["build"] = (
                     project,
@@ -517,7 +564,7 @@ class TestInfinitoComposeWrapper(unittest.TestCase):
                 return str(self) == "/work/app"
 
             def fake_build_cmd(
-                project: str, project_dir: Path, passthrough, extra_files=None
+                project: str, project_dir: Path, passthrough, extra_files=None, **_
             ):
                 calls["build"] = (
                     project,
@@ -581,7 +628,7 @@ class TestInfinitoComposeWrapper(unittest.TestCase):
                 return str(self) == "/work/taiga"
 
             def fake_build_cmd(
-                project: str, project_dir: Path, passthrough, extra_files=None
+                project: str, project_dir: Path, passthrough, extra_files=None, **_
             ):
                 calls["build"] = (
                     project,
@@ -669,7 +716,9 @@ class TestInfinitoComposeWrapper(unittest.TestCase):
             def fake_is_dir(self: Path) -> bool:
                 return str(self) == "/work/discourse"
 
-            def fake_build_cmd(project, project_dir, passthrough, extra_files=None):
+            def fake_build_cmd(
+                project, project_dir, passthrough, extra_files=None, **_
+            ):
                 return None
 
             def fake_execvp(prog, argv):

@@ -34,9 +34,12 @@ source "${DIR}/lib/hosts.sh"
 source "${DIR}/lib/probes.sh"
 # shellcheck source=roles/svc-net-wireguard/files/test/lib/checks.sh
 source "${DIR}/lib/checks.sh"
+# shellcheck source=roles/svc-net-wireguard/files/test/lib/provider.sh
+source "${DIR}/lib/provider.sh"
 
 cleanup() {
 	hosts_compose down --remove-orphans >/dev/null 2>&1
+	provider_cleanup
 	rm -rf "${WORK}"
 }
 trap cleanup EXIT
@@ -94,9 +97,12 @@ expect_roaming "${HOST_I}" "${HOST_II}" gamma 51902
 expect_reach "${HOST_II}" "${HOST_III}" gamma
 expect_reach "${HOST_III}" "${HOST_II}" gamma
 
+run_provider_scenario
+
 if ((failures > 0)); then
-	echo "[FATAL] ${failures} mesh assertion(s) failed" >&2
+	echo "[FATAL] ${failures} mesh or provider assertion(s) failed" >&2
 	exit 1
 fi
 echo "[OK] full meshes: I and II reach each other, II and III reach each other, I and III do not"
 echo "[OK] hub I: it deployed without the roaming II, and II and III reach each other through it"
+echo "[OK] provider: the scope leaves only through the provider tunnel and stays closed without it"

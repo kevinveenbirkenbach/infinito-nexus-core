@@ -91,7 +91,7 @@ def _as_bool(value: Any) -> bool:
     return str(value).strip().lower() in ("true", "1", "yes")
 
 
-def render_interface(mesh: dict) -> str:
+def render_interface(mesh: dict, **extra: Any) -> str:
     """The wg-quick file the role renders for one interface.
 
     Args:
@@ -109,6 +109,7 @@ def render_interface(mesh: dict) -> str:
         WIREGUARD_PRIVATE_KEY="private-key-stub",
         wireguard_mtu=1360,
         wireguard_underlay=UNDERLAY,
+        **extra,
     )
 
 
@@ -245,13 +246,37 @@ class TestTheHubForwards(unittest.TestCase):
             "{{ WIREGUARD_SYSCTL_PARAMETERS }}",
             self.TASK["vars"]["sys_sysctl_parameters"],
         )
-        self.assertEqual(
-            {"net.ipv4.ip_forward": "1"}, self.VARS["WIREGUARD_SYSCTL_PARAMETERS"]
+        env = NativeEnvironment(undefined=StrictUndefined)
+        env.filters["bool"] = _as_bool
+        parameters = env.from_string(self.VARS["WIREGUARD_SYSCTL_PARAMETERS"]).render(
+            WIREGUARD_IS_HUB=True, WIREGUARD_PROVIDER_SCOPED=False
         )
-
-    def test_only_the_hub_turns_ip_forwarding_on(self):
-        self.assertEqual("WIREGUARD_IS_HUB | bool", self.TASK["when"])
+        self.assertEqual({"net.ipv4.ip_forward": "1"}, parameters)
 
     def test_a_spoke_sends_the_whole_subnet_to_the_hub(self):
         hub = _peer_blocks(render_interface(ROAMER))["key-galaxy"]
         self.assertIn("AllowedIPs = 10.0.0.0/24", hub)
+
+
+class TestTheProviderLeavesTheMeshAlone(unittest.TestCase):
+    PROVIDER: ClassVar[dict] = {
+        "WIREGUARD_PROVIDER": {
+            "enabled": True,
+            "address": "10.150.20.30/32",
+            "public_key": "provider-key",
+            "endpoint": {"host": "vpn.example.org", "port": 1637},
+            "allowed_ips": ["0.0.0.0/0"],
+            "dns": ["10.128.0.1"],
+        },
+        "WIREGUARD_PROVIDER_ENABLED": True,
+        "WIREGUARD_PROVIDER_INTERFACE": "wg-provider",
+        "WIREGUARD_PROVIDER_PLAN": {"scope_v4": ["192.168.243.0/24"]},
+        "WIREGUARD_PROVIDER_PRIVATE_KEY": "provider-private-key",
+    }
+
+    def test_mesh_interfaces_ignore_the_provider(self):
+        for mesh in (HUB, ROAMER, FULL_MEMBER):
+            with self.subTest(mesh=mesh["host"]):
+                self.assertEqual(
+                    render_interface(mesh), render_interface(mesh, **self.PROVIDER)
+                )
