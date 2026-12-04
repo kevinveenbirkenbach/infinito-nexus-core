@@ -298,30 +298,18 @@ class TestInfinitoComposeWrapper(unittest.TestCase):
             s.Path.is_file = old_is_file  # type: ignore[assignment]
             s.strip_env_files = old_strip  # type: ignore[assignment]
 
-    def test_interpolate_gives_config_the_env_file_up_reads(self):
+    def test_the_project_directory_precedes_the_subcommand(self):
         s = self.script
         with tempfile.TemporaryDirectory() as td:
             project_dir = Path(td)
             (project_dir / "compose.yml").write_text("services:\n  app: {}\n")
-            (project_dir / ".env").mkdir()
-            (project_dir / ".env" / "env").write_text("A=1\n")
-            env_file = str(project_dir / ".env" / "env")
-            up = s.build_cmd("p", project_dir, ["up", "-d"])
             config = s.build_cmd(
-                "p",
-                project_dir,
-                ["config"],
-                interpolate=True,
-                project_directory=Path("/srv/p"),
+                "p", project_dir, ["config"], project_directory=Path("/srv/p")
             )
             plain = s.build_cmd("p", project_dir, ["config"])
-            self.assertIn(env_file, up)
-            self.assertEqual(env_file, config[config.index("--env-file") + 1])
             self.assertEqual("/srv/p", config[config.index("--project-directory") + 1])
             self.assertLess(config.index("--project-directory"), config.index("config"))
-            self.assertNotIn("--env-file", plain)
             self.assertNotIn("--project-directory", plain)
-            self.assertFalse(any(arg.endswith("compose.yml") for arg in config))
 
     def test_a_config_without_env_resolution_reads_the_original_files(self):
         s = self.script
@@ -336,7 +324,6 @@ class TestInfinitoComposeWrapper(unittest.TestCase):
                 "p",
                 project_dir,
                 ["config", "--no-env-resolution", "--format", "json"],
-                interpolate=True,
             )
             files = [cmd[i + 1] for i, arg in enumerate(cmd) if arg == "-f"]
             self.assertEqual([str(compose)], files)

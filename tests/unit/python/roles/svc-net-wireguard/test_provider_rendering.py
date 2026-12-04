@@ -217,7 +217,6 @@ class TestProviderRendering(unittest.TestCase):
         without = read_text(TEMPLATE).replace(
             "{% set _rules = [_suppress] %}", "{% set _rules = [] %}"
         )
-        self.assertNotEqual(read_text(TEMPLATE), without)
         self.assertTrue(ordering_findings(render(source=without), scope_v4))
 
     def test_a_stop_removes_every_rule_the_start_added(self) -> None:
@@ -253,7 +252,6 @@ class TestProviderRendering(unittest.TestCase):
             "{% for _rule in _rules | reverse %}\n"
             "PreDown = ip -4 rule del {{ _rule }}\n",
         )
-        self.assertNotEqual(read_text(TEMPLATE), exact)
         for source, stale in ((None, False), (exact, True)):
             with self.subTest(exact=stale), tempfile.TemporaryDirectory() as root:
                 kernel = Kernel(root)

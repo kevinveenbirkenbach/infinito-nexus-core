@@ -251,7 +251,6 @@ def build_cmd(
     project_dir: Path,
     passthrough: list[str],
     extra_files: list[str] | None = None,
-    interpolate: bool = False,
     project_directory: Path | None = None,
 ) -> list[str] | None:
     """
@@ -260,7 +259,6 @@ def build_cmd(
         project_dir: the directory the compose and env files are read from.
         passthrough: the docker compose arguments.
         extra_files: compose files appended after the detected ones.
-        interpolate: pass the env file to `build` and `config` as well.
         project_directory: the directory relative paths resolve against.
 
     Returns:
@@ -283,7 +281,7 @@ def build_cmd(
     for f in strip_env_files(project_dir, files) if env_parsing else files:
         cmd += ["-f", str(f)]
     env_file = detect_env_file(project_dir)
-    if env_file and (interpolate or not env_parsing):
+    if env_file and not env_parsing:
         cmd += ["--env-file", str(env_file)]
     if project_directory is not None:
         cmd += ["--project-directory", str(project_directory)]
@@ -310,11 +308,6 @@ def main() -> int:
     ap.add_argument(
         "--project",
         help="Compose project name (-p) (default: basename of chdir)",
-    )
-    ap.add_argument(
-        "--interpolate",
-        action="store_true",
-        help="Pass the env file to build and config as well, as up does",
     )
     ap.add_argument(
         "--project-directory",
@@ -357,7 +350,6 @@ def main() -> int:
             project_dir=project_dir,
             passthrough=passthrough,
             extra_files=args.files,
-            interpolate=args.interpolate,
             project_directory=(
                 Path(args.project_directory) if args.project_directory else None
             ),

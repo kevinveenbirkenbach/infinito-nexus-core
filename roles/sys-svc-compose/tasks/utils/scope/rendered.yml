@@ -37,7 +37,6 @@
   ansible.builtin.command:
     argv:
       - compose
-      - --interpolate
       - --chdir
       - "{{ egress_scope_dir }}"
       - --project-directory
