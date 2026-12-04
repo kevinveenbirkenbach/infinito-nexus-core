@@ -220,7 +220,7 @@ deploy_provider_layout() {
 	INV="${WORK}/provider"
 	write_provider_file "${enabled}"
 	echo "[INFO] writing the provider inventory with provider.enabled: ${enabled}"
-	repo_python "${DIR}/inventory.py" "${DIR}/layout-provider.yml" "${INV}" "${MESH_ROLE}" \
+	repo_python "${DIR}/inventory.py" "${DIR}/layout/provider.yml" "${INV}" "${MESH_ROLE}" \
 		"provider=${WORK}/provider.yml" "CLIENT=${CLIENT}" "CENTRAL=${CENTRAL}"
 	"${PYTHON}" -m cli.administration.inventory.mesh \
 		--inventory "${INV}/devices.yml" \

@@ -25,7 +25,7 @@ def _module():
 
 
 class LayoutOnDisk(unittest.TestCase):
-    LAYOUT = "layout.yml"
+    LAYOUT = "layout/full.yml"
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -53,7 +53,7 @@ class TestTheFullMeshLayout(LayoutOnDisk, unittest.TestCase):
 
 
 class TestTheHubLayout(LayoutOnDisk, unittest.TestCase):
-    LAYOUT = "layout-hub.yml"
+    LAYOUT = "layout/hub.yml"
 
     def test_every_host_names_the_container_playing_the_hub(self):
         for host in HOSTS.values():
@@ -94,7 +94,7 @@ class TestTheProviderArgument(unittest.TestCase):
                 },
             )
             pairs.insert(1, f"provider={work / 'provider.yml'}")
-        argv = [str(TEST_DIR / "layout-hub.yml"), str(work), MESH_ROLE, *pairs]
+        argv = [str(TEST_DIR / "layout" / "hub.yml"), str(work), MESH_ROLE, *pairs]
         self.assertEqual(0, _module().main(argv))
         return work
 
