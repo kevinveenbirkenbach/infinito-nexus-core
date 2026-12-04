@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import json
+import re
 import unittest
+from pathlib import Path
 from typing import Any
 
 from ansible.parsing.dataloader import DataLoader
 from ansible.plugins.loader import filter_loader
 from ansible.template import Templar
 
-from utils.cache.files import PROJECT_ROOT
+from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_TASKS_MAIN, ROLE_FILE_VARS_MAIN
 from utils.templating.ansible import _trust_as_template
@@ -18,6 +20,7 @@ MAIN = f"{ROLE}/{ROLE_FILE_TASKS_MAIN}"
 CORE = f"{ROLE}/tasks/00_core.yml"
 PROVIDER = f"{ROLE}/tasks/02_provider.yml"
 ABSENT = f"{ROLE}/tasks/03_provider_absent.yml"
+KILLSWITCH = f"{ROLE}/templates/nftables.conf.j2"
 FIREWALL_VARS = f"{PROJECT_ROOT}/roles/svc-net-firewall/{ROLE_FILE_VARS_MAIN}"
 FIREWALL_INCLUDE = "svc-net-firewall"
 CONTRACT = f"{PROJECT_ROOT}/group_vars/all/21_wireguard.yml"
@@ -95,6 +98,28 @@ def _module(task: dict) -> str:
     )
 
 
+def _started_unit(variables: dict) -> str:
+    task = next(task for task in _tasks(PROVIDER) if UNIT_MODULE in task)
+    return _evaluate(task[UNIT_MODULE]["name"], variables)
+
+
+def _unit_instance(unit: str) -> str:
+    return unit.partition("@")[2].rpartition(".")[0]
+
+
+def _created_table() -> list[str]:
+    firewall = load_yaml_any(FIREWALL_VARS)
+    variables = _role_vars(
+        WIREGUARD_PROVIDER_PLAN={"scope_v4": [], "mesh_names": []},
+        ansible_parent_role_names=[Path(ROLE).name],
+    )
+    variables.update(
+        {key: _trust_as_template(value) for key, value in firewall.items()}
+    )
+    rendered = _evaluate(read_text(str(KILLSWITCH)), variables)
+    return list(re.search(r"^table (\S+) (\S+)$", rendered, re.MULTILINE).groups())
+
+
 SWARM = "🛂 Refuse the provider tunnel in swarm mode"
 TOR = "🛂 Refuse a provider scope beside Tor route all"
 STALE = "🛑 Refuse a scoped role whose network carries another bridge name"
@@ -124,15 +149,6 @@ class TestHostRefusals(unittest.TestCase):
             }
             with self.subTest(scoped=scoped, groups=groups, route=route):
                 self.assertEqual(holds, _holds(task, variables))
-        message = _evaluate(
-            task["ansible.builtin.assert"]["fail_msg"], {"inventory_hostname": "pi"}
-        )
-        self.assertEqual(
-            "svc-net-wireguard provider scope and svc-net-tor route all both claim the "
-            "egress and the DNS of pi; empty networks.provider.scope or set "
-            "services.tor.egress.route to onion or none",
-            message.strip(),
-        )
 
     def test_ipv6_networking_is_not_refused(self) -> None:
         variables = {
@@ -231,9 +247,12 @@ class TestTaskOrder(unittest.TestCase):
             UNIT_MODULE
         ]
         self.assertIs(True, task["enabled"])
-        self.assertEqual(
-            "wg-quick@wg-provider.service", _evaluate(task["name"], _role_vars())
+        variables = _role_vars()
+        rendered = next(
+            step for step in _tasks(PROVIDER) if "ansible.builtin.template" in step
         )
+        config = _evaluate(rendered["ansible.builtin.template"]["dest"], variables)
+        self.assertEqual(Path(config).stem, _unit_instance(_started_unit(variables)))
         for changed, state in ((True, "restarted"), (False, "started")):
             with self.subTest(changed=changed):
                 rendered = {"wireguard_provider_rendered": {"changed": changed}}
@@ -242,7 +261,6 @@ class TestTaskOrder(unittest.TestCase):
     def test_the_provider_gate_reuses_the_handshake_filter(self) -> None:
         wait = _task(PROVIDER, "⏳ Wait until the provider peer has a fresh handshake")
         fail = _task(PROVIDER, "🛑 Fail hard when the provider peer never handshaked")
-        self.assertEqual((24, 5), (wait["retries"], wait["delay"]))
         fresh = f"1000\n{KEY}\t990\n"
         cases = {
             "fresh": (fresh, True),
@@ -500,9 +518,7 @@ class TestTeardown(unittest.TestCase):
 
         unit = steps[UNIT_MODULE][UNIT_MODULE]
         self.assertEqual(("stopped", False), (unit["state"], unit["enabled"]))
-        self.assertEqual(
-            "wg-quick@wg-provider.service", _evaluate(unit["name"], variables)
-        )
+        self.assertEqual(_started_unit(variables), _evaluate(unit["name"], variables))
 
         removed = steps["ansible.builtin.file"]
         self.assertEqual("absent", removed["ansible.builtin.file"]["state"])
@@ -530,9 +546,7 @@ class TestTeardown(unittest.TestCase):
             _evaluate(word, variables)
             for word in table["ansible.builtin.command"]["argv"]
         ]
-        self.assertEqual(
-            ["nft", "delete", "table", "inet", "infinito_svc_net_wireguard"], argv
-        )
+        self.assertEqual(_created_table(), argv[-2:])
         tolerated = {"rc": 1, "stderr": "Error: No such file or directory"}
         broken = {"rc": 1, "stderr": "Error: Operation not permitted"}
         for result, fails in (

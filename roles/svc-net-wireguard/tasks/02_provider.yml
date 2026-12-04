@@ -31,7 +31,7 @@
 
 - name: "🔍 Read the Docker engine version for a role scope"
   ansible.builtin.command:
-    argv: [container, version, --format, json]
+    argv: [docker, version, --format, json]
   register: wireguard_docker_version
   changed_when: false
   when: WIREGUARD_PROVIDER.scope.roles | length > 0
@@ -53,7 +53,7 @@
 - name: "🔍 Inspect the existing network of every scoped role"
   ansible.builtin.command:
     argv:
-      - container
+      - docker # nocheck: raw-docker - the constructor runs this role before sys-svc-container installs the container wrapper
       - network
       - inspect
       - "{{ scoped_role | entity_name }}"

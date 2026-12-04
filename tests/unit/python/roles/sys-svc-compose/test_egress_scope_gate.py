@@ -80,14 +80,6 @@ def _handlers() -> list[dict]:
     return load_yaml_any(str(HANDLERS))
 
 
-def _index(name_part: str) -> int:
-    return next(
-        index
-        for index, handler in enumerate(_handlers())
-        if name_part in str(handler.get("name", ""))
-    )
-
-
 def _handler(path: str) -> tuple[int, dict]:
     return next(
         (index, handler)
@@ -96,12 +88,55 @@ def _handler(path: str) -> tuple[int, dict]:
     )
 
 
+def _tolerance(handler: dict, scope: dict) -> Any:
+    return _evaluate(handler.get("ignore_errors", False), scope)
+
+
+def _deferred_fail_index() -> int:
+    (index,) = [
+        index
+        for index, handler in enumerate(_handlers())
+        if "ansible.builtin.fail" in handler
+    ]
+    return index
+
+
+def _defers(handler: dict, deferred: dict) -> bool:
+    register = handler.get("register")
+    if not register:
+        return False
+    return _runs(deferred, {register: {"rc": 1, "failed": True}, **SCOPED})
+
+
 def _up_indexes() -> list[int]:
+    handlers = _handlers()
+    deferred = handlers[_deferred_fail_index()]
+    return [
+        index
+        for index, handler in enumerate(handlers)
+        if _tolerance(handler, SCOPED) != _tolerance(handler, UNSCOPED)
+        or _defers(handler, deferred)
+    ]
+
+
+def _marker_indexes() -> list[int]:
     return [
         index
         for index, handler in enumerate(_handlers())
-        if "compose up" in str(handler.get("ansible.builtin.shell", ""))
+        if handler.get("ansible.builtin.file", {}).get("state") == "absent"
     ]
+
+
+def _config_lookup(config: dict) -> Any:
+    def lookup(plugin: str, application: str, path: str, default: Any) -> Any:
+        if plugin != "config":
+            raise KeyError(plugin)
+        node = config.get(application, {})
+        for part in path.split("."):
+            node = node.get(part, {}) if isinstance(node, dict) else {}
+        return node or default
+
+    return lookup
 
 
 def _scope(bridge: str = BRIDGE, **service: Any) -> dict:
@@ -251,36 +286,38 @@ class TestWiring(unittest.TestCase):
 
     def test_the_role_s_scope_is_its_network_bridge_name_and_subnet(self) -> None:
         declared = load_yaml_any(str(COMPOSE_VARS))
-        expression = str(declared["COMPOSE_EGRESS_SCOPE"]).replace(
-            "lookup('config', application_id, 'networks.local.subnet', '')",
-            "role_subnet",
-        )
+        application = "web-app-agent"
         variables = {
-            "application_id": "web-app-agent",
+            "application_id": application,
             "container_bridge_name": BRIDGE,
-            "role_subnet": SUBNET,
+            "lookup": _config_lookup(
+                {application: {"networks": {"local": {"subnet": SUBNET}}}}
+            ),
             "DIR_COMPOSITIONS": COMPOSITIONS,
             "CA_TRUST_HOST_FILES": CA_FILES,
         }
-        self.assertEqual(SCOPE, _evaluate(expression, variables))
+        self.assertEqual(SCOPE, _evaluate(declared["COMPOSE_EGRESS_SCOPE"], variables))
 
 
 class TestFailedUp(unittest.TestCase):
     def test_a_scoped_role_s_up_never_stops_the_play_before_the_check(
         self,
     ) -> None:
-        for index in _up_indexes():
+        ups = _up_indexes()
+        self.assertTrue(ups)
+        for index in ups:
             up = _handlers()[index]
-            with self.subTest(up=up["name"]):
-                self.assertIs(True, _evaluate(up.get("ignore_errors"), SCOPED))
-                self.assertIs(False, _evaluate(up.get("ignore_errors"), UNSCOPED))
+            with self.subTest(up=up["register"]):
+                self.assertIs(True, _tolerance(up, SCOPED))
+                self.assertIs(False, _tolerance(up, UNSCOPED))
 
     def test_a_scoped_role_fails_its_up_only_after_the_check(self) -> None:
-        deferred = _handlers()[_index("failed before its check")]
-        self.assertGreater(_index("failed before its check"), _handler(RUNNING)[0])
+        handlers = _handlers()
+        deferred = handlers[_deferred_fail_index()]
+        self.assertGreater(_deferred_fail_index(), _handler(RUNNING)[0])
         exited = {"rc": 1, "failed": True}
         timed_out = {"failed": True, "msg": "timed out", "timedout": {"frame": ""}}
-        for register in ("dc_up", "compose_service_up_result"):
+        for register in (handlers[index]["register"] for index in _up_indexes()):
             with self.subTest(register=register):
                 self.assertTrue(_runs(deferred, {register: exited, **SCOPED}))
                 self.assertTrue(_runs(deferred, {register: timed_out, **SCOPED}))
@@ -289,12 +326,15 @@ class TestFailedUp(unittest.TestCase):
                 self.assertFalse(_runs(deferred, passed))
 
     def test_the_pending_marker_of_a_scoped_role_outlives_a_refusal(self) -> None:
-        scoped = _index("once its check passed")
-        self.assertGreater(scoped, _index("failed before its check"))
-        self.assertTrue(_runs(_handlers()[scoped], SCOPED))
-        plain = _index("Clear the pending compose up marker")
-        self.assertFalse(_runs(_handlers()[plain], SCOPED))
-        self.assertTrue(_runs(_handlers()[plain], UNSCOPED))
+        handlers = _handlers()
+        markers = _marker_indexes()
+        paths = {
+            str(handlers[index]["ansible.builtin.file"]["path"]) for index in markers
+        }
+        self.assertEqual(1, len(paths))
+        (scoped,) = [index for index in markers if _runs(handlers[index], SCOPED)]
+        (plain,) = [index for index in markers if _runs(handlers[index], UNSCOPED)]
+        self.assertGreater(scoped, _deferred_fail_index())
         self.assertLess(plain, _handler(RUNNING)[0])
 
 

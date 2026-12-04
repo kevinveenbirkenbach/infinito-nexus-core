@@ -70,7 +70,8 @@
     msg: >-
       compose config of '{{ application_id }}' exited with
       {{ egress_scope_config.rc | default('no exit code') }}: {{ egress_scope_config_cause }}.
-      Its output stays hidden because it can hold env values; run
+      Its output stays hidden while MASK_CREDENTIALS_IN_LOGS holds, because
+      it can hold env values; run
       `compose --chdir {{ egress_scope_dir }} config --no-env-resolution --quiet`
       on the host to read it.
   when: (egress_scope_config.rc | default(-1)) != 0
