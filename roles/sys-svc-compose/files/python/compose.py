@@ -254,8 +254,7 @@ def build_cmd(
     interpolate: bool = False,
     project_directory: Path | None = None,
 ) -> list[str] | None:
-    """Compose files (extra_files last); None for `up` with no services.
-
+    """
     Args:
         project: the compose project name.
         project_dir: the directory the compose and env files are read from.
@@ -263,6 +262,10 @@ def build_cmd(
         extra_files: compose files appended after the detected ones.
         interpolate: pass the env file to `build` and `config` as well.
         project_directory: the directory relative paths resolve against.
+
+    Returns:
+        The docker compose command, extra_files last; None for `up` with no
+        services.
     """
     files = detect_compose_files(project_dir)
 

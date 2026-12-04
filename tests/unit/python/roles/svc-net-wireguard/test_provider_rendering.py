@@ -1,8 +1,14 @@
 from __future__ import annotations
 
 import ipaddress
+import json
+import os
 import shlex
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
@@ -41,16 +47,18 @@ PROFILE = {
 }
 
 
-def render(preshared: str = "", source: str | None = None) -> str:
+def render(
+    preshared: str = "", source: str | None = None, profile: dict = PROFILE
+) -> str:
     environment = Environment(
         trim_blocks=True,
         undefined=StrictUndefined,
         autoescape=select_autoescape(default_for_string=False),
     )
     return environment.from_string(source or read_text(TEMPLATE)).render(
-        WIREGUARD_PROVIDER=PROFILE,
+        WIREGUARD_PROVIDER=profile,
         WIREGUARD_PROVIDER_PLAN=plan(
-            PROFILE,
+            profile,
             meshes={},
             role_subnets={"web-app-agent": "192.168.101.0/24"},
             local_v4=[],
@@ -92,27 +100,58 @@ def rule(command: str) -> tuple[str, dict[str, str]]:
     return argv[3], dict(zip(words[::2], words[1::2], strict=True))
 
 
-TOLERATED = " 2>/dev/null || true"
+FAKE_IP = f"""#!{sys.executable}
+import json, sys
+from pathlib import Path
+state = Path(sys.argv[0]).with_name("rules.json")
+rules = json.loads(state.read_text()) if state.exists() else []
+verb, words = sys.argv[3], sys.argv[4:]
+selector = dict(zip(words[::2], words[1::2]))
+if verb == "add":
+    if selector in rules:
+        sys.exit("RTNETLINK answers: File exists")
+    rules.append(selector)
+else:
+    match = next((r for r in rules if selector.items() <= r.items()), None)
+    if match is None:
+        sys.exit("RTNETLINK answers: No such file or directory")
+    rules.remove(match)
+state.write_text(json.dumps(rules))
+"""
 
 
-def start_findings(
-    interface: list[tuple[str, str]], kernel: set[tuple[tuple[str, str], ...]]
-) -> list[str]:
-    found = []
-    for key in ("PreUp", "PostUp"):
-        for command in values(interface, key):
-            tolerant = command.endswith(TOLERATED)
-            verb, selector = rule(command.removesuffix(TOLERATED))
-            entry = tuple(sorted(selector.items()))
-            if verb == "add" and entry in kernel:
-                found.append(f"{key} {command}: File exists")
-            elif verb == "del" and entry not in kernel and not tolerant:
-                found.append(f"{key} {command}: No such file or directory")
-            elif verb == "add":
-                kernel.add(entry)
-            else:
-                kernel.discard(entry)
-    return found
+class Kernel:
+    def __init__(self, root: str) -> None:
+        self.bin = Path(root)
+        fake = self.bin / "ip"
+        fake.write_text(FAKE_IP)
+        fake.chmod(0o755)
+
+    def rules(self) -> list[dict[str, str]]:
+        state = self.bin / "rules.json"
+        if not state.exists():
+            return []
+        return json.loads(state.read_text())  # nocheck: cache-read stub state
+
+    def hooks(self, rendered: str, *keys: str) -> list[str]:
+        """
+        Args:
+            rendered: a rendered provider interface.
+            keys: the wg-quick hooks to run, in order.
+
+        Returns:
+            Every hook command that exited non-zero, as wg-quick runs them.
+        """
+        interface = sections(rendered)["Interface"]
+        env = {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}"}
+        return [
+            f"{key} {command}"
+            for key in keys
+            for command in values(interface, key)
+            if subprocess.run(
+                ["bash", "-c", command], env=env, capture_output=True, check=False
+            ).returncode
+        ]
 
 
 def ordering_findings(rendered: str, scope_v4: list[str]) -> list[str]:
@@ -181,31 +220,46 @@ class TestProviderRendering(unittest.TestCase):
         self.assertNotEqual(read_text(TEMPLATE), without)
         self.assertTrue(ordering_findings(render(source=without), scope_v4))
 
-    def test_predown_deletes_what_postup_added(self) -> None:
-        post_up = [rule(command) for command in values(self.interface, "PostUp")]
-        pre_down = [rule(command) for command in values(self.interface, "PreDown")]
-        self.assertTrue(post_up)
-        self.assertEqual({"add"}, {verb for verb, _ in post_up})
-        self.assertEqual({"del"}, {verb for verb, _ in pre_down})
-        self.assertEqual(
-            [selector for _, selector in reversed(post_up)],
-            [selector for _, selector in pre_down],
-        )
+    def test_a_stop_removes_every_rule_the_start_added(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            kernel = Kernel(root)
+            self.assertEqual([], kernel.hooks(self.rendered, "PreUp", "PostUp"))
+            self.assertTrue(kernel.rules())
+            self.assertEqual([], kernel.hooks(self.rendered, "PreDown"))
+            self.assertEqual([], kernel.rules())
 
     def test_a_restart_after_an_unclean_stop_finds_no_stale_rule(self) -> None:
-        leftover = {
-            tuple(sorted(selector.items()))
-            for _, selector in map(rule, values(self.interface, "PostUp"))
+        with tempfile.TemporaryDirectory() as root:
+            kernel = Kernel(root)
+            kernel.hooks(self.rendered, "PreUp", "PostUp")
+            self.assertEqual([], kernel.hooks(self.rendered, "PreUp", "PostUp"))
+            self.assertTrue(kernel.hooks(self.rendered, "PostUp"))
+
+    def test_a_narrowed_scope_leaves_no_rule_of_the_old_scope(self) -> None:
+        wider = {
+            **PROFILE,
+            "scope": {
+                **PROFILE["scope"],
+                "bridges": [
+                    *PROFILE["scope"]["bridges"],
+                    {"name": "oldbr0", "subnet": "192.168.244.0/24"},
+                ],
+            },
         }
-        self.assertEqual([], start_findings(self.interface, set(leftover)))
-        self.assertEqual([], start_findings(self.interface, set()))
-        without = [(key, value) for key, value in self.interface if key != "PreUp"]
-        self.assertTrue(start_findings(without, set(leftover)))
-        intolerant = [
-            (key, value.removesuffix(TOLERATED) if key == "PreUp" else value)
-            for key, value in self.interface
-        ]
-        self.assertTrue(start_findings(intolerant, set()))
+        exact = read_text(TEMPLATE).replace(
+            "{% for _priority in _priorities | reverse %}\n"
+            "PreDown = while ip -4 rule del priority {{ _priority | int }}"
+            " 2>/dev/null; do :; done\n",
+            "{% for _rule in _rules | reverse %}\n"
+            "PreDown = ip -4 rule del {{ _rule }}\n",
+        )
+        self.assertNotEqual(read_text(TEMPLATE), exact)
+        for source, stale in ((None, False), (exact, True)):
+            with self.subTest(exact=stale), tempfile.TemporaryDirectory() as root:
+                kernel = Kernel(root)
+                kernel.hooks(render(profile=wider), "PreUp", "PostUp")
+                kernel.hooks(render(source=source), "PreDown")
+                self.assertEqual(stale, bool(kernel.rules()))
 
 
 if __name__ == "__main__":

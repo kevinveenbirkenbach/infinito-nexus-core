@@ -4,19 +4,20 @@
 {% for subnet in _plan.scope_v4 %}
 {% set _ = _rules.append('priority ' ~ WIREGUARD_PROVIDER_SCOPE_PRIORITY ~ ' from ' ~ subnet ~ ' lookup ' ~ WIREGUARD_PROVIDER_TABLE) %}
 {% endfor %}
+{% set _priorities = [WIREGUARD_PROVIDER_SUPPRESS_PRIORITY, WIREGUARD_PROVIDER_SCOPE_PRIORITY] %}
 [Interface]
 Address = {{ WIREGUARD_PROVIDER.address }}
 PrivateKey = {{ WIREGUARD_PROVIDER_PRIVATE_KEY }}
 MTU = {{ wireguard_mtu | int }}
 Table = {{ WIREGUARD_PROVIDER_TABLE }}
-{% for _rule in _rules %}
-PreUp = ip -4 rule del {{ _rule }} 2>/dev/null || true
+{% for _priority in _priorities %}
+PreUp = while ip -4 rule del priority {{ _priority | int }} 2>/dev/null; do :; done
 {% endfor %}
 {% for _rule in _rules %}
 PostUp = ip -4 rule add {{ _rule }}
 {% endfor %}
-{% for _rule in _rules | reverse %}
-PreDown = ip -4 rule del {{ _rule }}
+{% for _priority in _priorities | reverse %}
+PreDown = while ip -4 rule del priority {{ _priority | int }} 2>/dev/null; do :; done
 {% endfor %}
 
 [Peer]
