@@ -133,7 +133,7 @@ class TestForeignContainers(unittest.TestCase):
             "the podman module": "- containers.podman.podman_container:\n    name: x\n",
             "the docker sdk": "client.containers.run('alpine', detach=True)\n",
             "a systemd unit": "[Service]\nExecStart=/usr/bin/docker run alpine\n",
-            "past a quoted hash": "- shell: echo ' #' ; docker run alpine\n",
+            "past a quoted hash": "- shell: echo ' #' ; podman run alpine\n",
         }.items():
             with self.subTest(label):
                 self.assertTrue(starts_containers(text))

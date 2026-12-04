@@ -197,7 +197,7 @@
     - compose-service-up
 
 - name: "🧭 Check that the started containers of a scoped role stay inside its scope"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/scope/running.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/scope/running.yml') }}"
   vars:
     egress_scope_projects: "{{ [application_id | entity_name] }}"
     egress_scope_own: "{{ COMPOSE_EGRESS_SCOPE }}"

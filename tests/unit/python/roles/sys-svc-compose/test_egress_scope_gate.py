@@ -29,7 +29,7 @@ HANDLERS = COMPOSE / "handlers" / "compose.yml"
 FILES = COMPOSE / "tasks" / "04_files.yml"
 WRAPPER = COMPOSE / "files" / "python" / "compose.py"
 RENDERED = "roles/sys-svc-compose/tasks/utils/scope/rendered.yml"
-RUNNING = "roles/sys-svc-compose/tasks/utils/scope/running.yml"
+RUNNING = "tasks/utils/scope/running.yml"
 OWN = "agent"
 BRIDGE = "wgs0123456789ab"
 SUBNET = "192.168.240.0/24"
@@ -139,8 +139,17 @@ def _write_block() -> dict:
     return next(task for task in load_yaml_any(str(FILES)) if "block" in task)
 
 
+def _included(index: int) -> list[dict]:
+    include = _write_block()["block"][index]["ansible.builtin.include_tasks"]
+    return load_yaml_any(str(FILES.parent / include))
+
+
+def _stage() -> list[dict]:
+    return _included(0)
+
+
 def _final_writes() -> list[dict]:
-    return [task for task in _write_block()["block"] if "stack_host_template" in task]
+    return [task for task in _included(1) if "stack_host_template" in task]
 
 
 class TestWriteGate(unittest.TestCase):
@@ -164,7 +173,7 @@ class TestWriteGate(unittest.TestCase):
     def test_a_final_write_lands_only_byte_identical_to_the_vetted_stage(
         self,
     ) -> None:
-        stage = _write_block()["block"][0]["block"]
+        stage = _stage()
         staged = {
             Path(str(task["stack_host_template"]["dest"])).name
             for task in stage
@@ -228,7 +237,7 @@ class TestWiring(unittest.TestCase):
         self,
     ) -> None:
         variables = {"COMPOSE_EGRESS_SCOPE": SCOPE, "container_dns": DNS}
-        stage = _write_block()["block"][0]["block"][-1]
+        stage = _stage()[-1]
         for label, handed in {
             RENDERED: _handler(RENDERED)[1]["vars"],
             RUNNING: _handler(RUNNING)[1]["vars"],
@@ -475,7 +484,10 @@ class TestRunningCheck(unittest.TestCase):
         self, containers: list[dict], bridge: str = BRIDGE
     ) -> tuple[bool, list[str]]:
         _listed, block = load_yaml_any(str(PROJECT_ROOT / RUNNING))
-        _, networks_task, volumes_task, refusal = block["block"]
+        check = _evaluate(
+            block["ansible.builtin.include_tasks"], {"playbook_dir": str(PROJECT_ROOT)}
+        )
+        _, networks_task, volumes_task, refusal = load_yaml_any(check)
         remove, _fail = refusal["block"]
         variables = _with_vars(
             {

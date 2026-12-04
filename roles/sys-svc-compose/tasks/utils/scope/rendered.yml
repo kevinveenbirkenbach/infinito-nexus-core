@@ -33,7 +33,7 @@
       '{{ application_id }}' would skip every profiled service.
     quiet: true
 
-- name: "🔍 Render the final compose configuration of '{{ application_id }}' with every profile"
+- name: "🔍 Render the compose configuration of '{{ application_id }}' with every profile"
   ansible.builtin.command:
     argv:
       - compose
@@ -53,7 +53,7 @@
   changed_when: false
   failed_when: false
   check_mode: false
-  no_log: true
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🛑 Name why the compose configuration of '{{ application_id }}' did not render"
   vars:

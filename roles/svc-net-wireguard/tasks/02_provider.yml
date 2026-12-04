@@ -31,7 +31,7 @@
 
 - name: "🔍 Read the Docker engine version for a role scope"
   ansible.builtin.command:
-    argv: [docker, version, --format, json]
+    argv: [container, version, --format, json]
   register: wireguard_docker_version
   changed_when: false
   when: WIREGUARD_PROVIDER.scope.roles | length > 0
@@ -53,7 +53,7 @@
 - name: "🔍 Inspect the existing network of every scoped role"
   ansible.builtin.command:
     argv:
-      - docker
+      - container
       - network
       - inspect
       - "{{ scoped_role | entity_name }}"
@@ -108,7 +108,7 @@
         | length > 0
 
 - name: "🧭 Check that every container of a scoped role stays inside its scope"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/scope/running.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/scope/running.yml') }}"
   vars:
     egress_scope_projects: "{{ WIREGUARD_PROVIDER.scope.roles | map('entity_name') | list }}"
     egress_scope_own: >-

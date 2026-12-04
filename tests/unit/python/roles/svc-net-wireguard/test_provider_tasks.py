@@ -415,7 +415,7 @@ class TestRoleScopeGateway(unittest.TestCase):
 PROJECT = "🧭 Check that every container of a scoped role stays inside its scope"
 PROVIDER_DNS = ["10.128.0.1"]
 CA_FILE = "/etc/x/ca/root-ca.crt"
-RUNNING = "roles/sys-svc-compose/tasks/utils/scope/running.yml"
+RUNNING = "tasks/utils/scope/running.yml"
 
 
 class TestScopedProjects(unittest.TestCase):
