@@ -242,7 +242,7 @@ def _build(workdir: Path, *, guard: bool) -> None:
         _write(workdir / "roles" / role / "tasks" / tasks, STUB_WARM)
     _write(workdir / "roles/sys-stk-front-base/tasks/once.yml", STUB_FRONT_BASE)
     _write(
-        workdir / "roles/sys-svc-webserver-core/tasks/utils/access_conf.yml",
+        workdir / "roles/sys-svc-webserver-core/tasks/utils/access/conf.yml",
         STUB_ACCESS,
     )
     _write(workdir / "lookup/stack_batch.py", STUB_LATE_LOOKUP)

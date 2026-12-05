@@ -15,7 +15,7 @@
     - lookup('config', stack_batch_consumer, 'services.openresty.shared', false) | bool
   block:
     - name: "🧮 Render access.conf in the front batch"
-      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/access_conf.yml') }}"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/access/conf.yml') }}"
 
     - name: "🏷️ Record that the front batch rendered access.conf"
       ansible.builtin.set_fact:

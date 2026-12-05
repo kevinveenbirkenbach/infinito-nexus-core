@@ -7,7 +7,7 @@ import unittest
 import unittest.mock as mock
 from typing import TYPE_CHECKING
 
-from cli.access import write
+from cli.access import read, write
 
 from ._inventory import EDGE_HOSTS, AccessInventory
 
@@ -180,7 +180,9 @@ class TestTheFileAnsibleReads(unittest.TestCase):
                 if path.is_file()
                 else ""
             )
-            for path in sorted(self.inventory.host_vars.rglob("*"))
+            for path in sorted(
+                self.inventory.host_vars.rglob("*")  # nocheck: project-walk
+            )
         }
 
     def assert_refused_naming(self, read: Path) -> None:
@@ -242,12 +244,12 @@ class TestTheFileAnsibleReads(unittest.TestCase):
 
     def test_owned_keys_missing_from_the_effective_vars_are_refused(self) -> None:
         owned = {EDGE_HOSTS[0]: {"ACCESS_SOURCES": {"office": ["10.200.0.0/24"]}}}
-        with self.assertRaises(write.AccessRefusedError) as raised:
-            write.refuse_foreign_levels(
+        with self.assertRaises(read.AccessRefusedError) as raised:
+            read.refuse_foreign_levels(
                 self.inventory.host_vars, [EDGE_HOSTS[0]], owned, {EDGE_HOSTS[0]: {}}
             )
         self.assertIn("ACCESS_SOURCES", str(raised.exception))
-        write.refuse_foreign_levels(
+        read.refuse_foreign_levels(
             self.inventory.host_vars, [EDGE_HOSTS[0]], owned, owned
         )
 

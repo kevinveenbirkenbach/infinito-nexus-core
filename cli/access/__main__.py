@@ -17,13 +17,8 @@ from .plan import (
     set_route,
     show_lines,
 )
-from .write import (
-    edge_hosts,
-    host_vars_dirs,
-    load_inventory,
-    read_state,
-    write_state,
-)
+from .read import edge_hosts, host_vars_dirs, load_inventory, read_state
+from .write import write_state
 
 
 def build_parser() -> argparse.ArgumentParser:

@@ -11,11 +11,12 @@ from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT, read_text
 
-TASKS = Path("roles/sys-svc-webserver-core/tasks/utils")
+TASKS = Path("roles/sys-svc-webserver-core/tasks/utils/access")
+ACCESS_CONF = TASKS / "conf.yml"
 COPIED = (
     Path("group_vars/all/09_access.yml"),
-    TASKS / "access_conf.yml",
-    TASKS / "access_live_subnets.yml",
+    ACCESS_CONF,
+    TASKS / "live_subnets.yml",
 )
 HOSTS = {"edge-1": "svc-prx-openresty", "edge-2": "svc-prx-openresty", "app-1": "apps"}
 DELEGATED = """---
@@ -25,7 +26,7 @@ DELEGATED = """---
   tasks:
     - name: Render on the edge host
       ansible.builtin.include_tasks:
-        file: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/access_conf.yml') }}"
+        file: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/access/conf.yml') }}"
         apply:
           delegate_to: "{{ ACCESS_EDGE_HOST }}"
           run_once: true
@@ -36,7 +37,7 @@ DIRECT = """---
   gather_facts: false
   tasks:
     - name: Render on the play host
-      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/access_conf.yml') }}"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/access/conf.yml') }}"
 """
 STUB_RENDER = """from ansible.plugins.action import ActionBase
 
@@ -52,17 +53,7 @@ class LookupModule(LookupBase):
     def run(self, terms, variables=None, **kwargs):
         return [{RESULT}]
 """
-STUB_CONTAINER = """#!/bin/sh
-printf '%s %s\\n' "$HOSTMARK" "$*" >> "$STUB_CONTAINER_LOG"
-case "$*" in
-  *openresty*)
-    if [ -n "$STUB_RELOAD_STDERR" ]; then
-      printf '%s\\n' "$STUB_RELOAD_STDERR" >&2
-      exit 1
-    fi
-    ;;
-esac
-"""
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
 def interpreter(workdir: Path, host: str) -> Path:
@@ -75,10 +66,7 @@ def interpreter(workdir: Path, host: str) -> Path:
         A Python wrapper that marks every command the host's connection runs.
     """
     wrapper = workdir / "bin" / f"python-{host}"
-    wrapper.write_text(
-        f'#!/bin/sh\nHOSTMARK={host} exec {sys.executable} "$@"\n', encoding="utf-8"
-    )
-    wrapper.chmod(0o755)
+    wrapper.symlink_to(FIXTURES / "python.sh")
     return wrapper
 
 
@@ -91,11 +79,11 @@ def reloads(
 ) -> tuple[subprocess.CompletedProcess, set[str]]:
     """
     Args:
-        playbook: the play that includes access_conf.yml.
+        playbook: the play that includes access/conf.yml.
         reload_stderr: what a failing ``container exec`` into OpenResty prints;
             empty for a reload that succeeds.
         swarm: whether the deploy runs in swarm.
-        reload_task_edit: a function rewriting access_conf.yml.
+        reload_task_edit: a function rewriting access/conf.yml.
 
     Returns:
         The finished run and the hosts whose connection ran ``openresty -s reload``.
@@ -105,7 +93,7 @@ def reloads(
         for relative in COPIED:
             (workdir / relative).parent.mkdir(parents=True, exist_ok=True)
             text = read_text(str(PROJECT_ROOT / relative))
-            if reload_task_edit and relative.name == "access_conf.yml":
+            if reload_task_edit and relative == ACCESS_CONF:
                 text = reload_task_edit(text)
             (workdir / relative).write_text(text, encoding="utf-8")
         for folder in ("bin", "action", "lookup"):
@@ -119,9 +107,7 @@ def reloads(
         (workdir / "lookup/container_address.py").write_text(
             STUB_LOOKUP.replace("{RESULT}", "'openresty'"), encoding="utf-8"
         )
-        container = workdir / "bin/container"
-        container.write_text(STUB_CONTAINER, encoding="utf-8")
-        container.chmod(0o755)
+        (workdir / "bin/container").symlink_to(FIXTURES / "container.sh")
         groups: dict[str, list[str]] = {}
         for host, group in HOSTS.items():
             groups.setdefault(group, []).append(
@@ -150,6 +136,7 @@ def reloads(
             "ANSIBLE_FILTER_PLUGINS": str(PROJECT_ROOT / "plugins/filter"),
             "PYTHONPATH": str(PROJECT_ROOT),
             "PATH": f"{workdir / 'bin'}:{os.environ['PATH']}",
+            "STUB_PYTHON": sys.executable,
             "STUB_CONTAINER_LOG": str(log),
             "STUB_RELOAD_STDERR": reload_stderr,
         }
@@ -180,14 +167,14 @@ def ignoring_the_delegation(text: str) -> str:
         text: the task file.
 
     Returns:
-        access_conf.yml with its reload pinned to the play host.
+        access/conf.yml with its reload pinned to the play host.
     """
     edited = text.replace(
         "  register: access_conf_reload\n",
         '  register: access_conf_reload\n  delegate_to: "{{ inventory_hostname }}"\n',
     )
     if edited == text:
-        raise AssertionError("the reload task of access_conf.yml was not found")
+        raise AssertionError("the reload task of access/conf.yml was not found")
     return edited
 
 

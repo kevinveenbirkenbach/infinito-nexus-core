@@ -43,6 +43,10 @@ msgctxt "role:dsk-gnt-cursor:description"
 msgid "AI-first code editor installed on the workstation, whose endpoint override stays an operator step"
 msgstr "AI-First 코드 편집기는 워크스테이션에 설치, 그 endpoint override는 연산자 단계 유지"
 
+msgctxt "access_refused:title"
+msgid "Access refused"
+msgstr ""
+
 #, python-brace-format
 msgctxt "access_request:mail_request_subject"
 msgid "Access request for {application} by {requester}"
@@ -577,6 +581,10 @@ msgstr "HTML 주입 역할 (CSS, JS, 로그아웃 인터셉터, 분석, 대쉬�
 
 msgctxt "access_request:review_confirm"
 msgid "Confirm grant"
+msgstr ""
+
+msgctxt "access_refused:hint"
+msgid "Connect from a network the operator trusts, for example the VPN, and try again."
 msgstr ""
 
 # translated-by: libretranslate
@@ -2703,6 +2711,10 @@ msgstr ""
 
 msgctxt "access_request:review_granted"
 msgid "The selected roles were granted."
+msgstr ""
+
+msgctxt "access_refused:text"
+msgid "This address is not admitted to this part of the service."
 msgstr ""
 
 msgctxt "access_request:form_unknown_application"

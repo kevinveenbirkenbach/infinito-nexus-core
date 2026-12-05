@@ -12,7 +12,7 @@ from pathlib import Path
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
 
-ACCESS_CONF = PROJECT_ROOT / "roles/sys-svc-webserver-core/tasks/utils/access_conf.yml"
+ACCESS_CONF = PROJECT_ROOT / "roles/sys-svc-webserver-core/tasks/utils/access/conf.yml"
 DEFAULTS = Path("group_vars/all/09_access.yml")
 NARROWED_CLASSES = {
     "ACCESS_CLASSES": {
@@ -26,7 +26,7 @@ PLAYBOOK = """---
   hosts: all
   gather_facts: false
   tasks:
-    - name: Run the shadow assert of access_conf.yml
+    - name: Run the shadow assert of access/conf.yml
       ansible.builtin.include_tasks: assert.yml
 """
 

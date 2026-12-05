@@ -49,7 +49,7 @@ The `security_headers` filter rejects unknown keys, wrong types, unknown `Referr
 
 ## Access Classes
 
-The edge decides by client address which vhosts and routes answer. Requirement [144](../../docs/requirements/144-proxy-ip-allowlist.md) holds the decisions.
+The edge decides by client address which vhosts and routes answer.
 
 ### Sources
 

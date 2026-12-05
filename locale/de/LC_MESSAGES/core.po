@@ -43,6 +43,10 @@ msgctxt "role:dsk-gnt-cursor:description"
 msgid "AI-first code editor installed on the workstation, whose endpoint override stays an operator step"
 msgstr "AI-First-Code-Editor auf der Workstation installiert, dessen Endpunkt-Override bleibt ein Operator-Schritt"
 
+msgctxt "access_refused:title"
+msgid "Access refused"
+msgstr ""
+
 # translated-by: claude
 #, python-brace-format
 msgctxt "access_request:mail_request_subject"
@@ -642,6 +646,10 @@ msgstr "Composable HTML-Injection-Rollen (CSS, JS, Logout Interceptor, Analytics
 msgctxt "access_request:review_confirm"
 msgid "Confirm grant"
 msgstr "Freigabe bestätigen"
+
+msgctxt "access_refused:hint"
+msgid "Connect from a network the operator trusts, for example the VPN, and try again."
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "category:svc.swarm:title"
@@ -2866,6 +2874,10 @@ msgstr "Die Anfrage wurde abgelehnt."
 msgctxt "access_request:review_granted"
 msgid "The selected roles were granted."
 msgstr "Die ausgewählten Rollen wurden vergeben."
+
+msgctxt "access_refused:text"
+msgid "This address is not admitted to this part of the service."
+msgstr ""
 
 # translated-by: claude
 msgctxt "access_request:form_unknown_application"

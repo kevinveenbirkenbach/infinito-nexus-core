@@ -49,7 +49,7 @@
     access_refused_entry: "{{ lookup('i18n_catalogue', 'access_refused', 'roles/sys-svc-webserver-core/files/access_refused_i18n.yml', source_only=true) | dict2items | first }}"
 
 - name: "🧮 Render the access classification before any vhost references it"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/access_conf.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/access/conf.yml') }}"
 
 - name: 🚿 Flush OpenResty Base Setup
   meta: flush_handlers

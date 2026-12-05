@@ -13,7 +13,7 @@ from . import PROJECT_ROOT
 TASKS = load_yaml_any(
     str(
         PROJECT_ROOT
-        / "roles/sys-svc-webserver-core/tasks/utils/access_live_subnets.yml"
+        / "roles/sys-svc-webserver-core/tasks/utils/access/live_subnets.yml"
     )
 )
 GWBRIDGE = "172.18.0.0/16"

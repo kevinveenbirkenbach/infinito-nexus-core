@@ -10,7 +10,7 @@
     quiet: true
 
 - name: "🔎 Read the live subnets before the access classes render"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/access_live_subnets.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/access/live_subnets.yml') }}"
 
 - name: "🧮 Render the access classification of every class"
   stack_host_template:

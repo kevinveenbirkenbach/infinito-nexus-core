@@ -47,7 +47,7 @@ STUB_ROLES = (
     "sys-svc-webserver-core",
     "sys-svc-cdn",
 )
-ACCESS_CONF_TASKS = Path("roles/sys-svc-webserver-core/tasks/utils/access_conf.yml")
+ACCESS_CONF_TASKS = Path("roles/sys-svc-webserver-core/tasks/utils/access/conf.yml")
 SCRIPT = re.compile(
     r'<script data-matomo-site-id="(?P<site>[^"]*)">(?P<code>.*?)</script>'
 )

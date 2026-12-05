@@ -83,15 +83,15 @@ def including(tasks: list[dict], target: str) -> dict:
 class TestAccessRenderBatches(unittest.TestCase):
     def test_the_late_render_runs_where_the_front_batch_renders(self) -> None:
         batch = including(load_yaml_any(str(SERVE)), "batch/run.yml")
-        late = including(load_yaml_any(str(LATE)), "access_conf.yml")
+        late = including(load_yaml_any(str(LATE)), "access/conf.yml")
         self.assertIsNotNone(delegation(batch))
         self.assertEqual(delegation(late), delegation(batch))
 
     def test_the_delegation_check_catches_a_local_render(self) -> None:
         batch = including(load_yaml_any(str(SERVE)), "batch/run.yml")
         local = including(
-            [{"ansible.builtin.include_tasks": "utils/access_conf.yml"}],
-            "access_conf.yml",
+            [{"ansible.builtin.include_tasks": "utils/access/conf.yml"}],
+            "access/conf.yml",
         )
         self.assertNotEqual(delegation(local), delegation(batch))
 

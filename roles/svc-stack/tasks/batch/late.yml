@@ -14,7 +14,7 @@
 
 - name: "🧮 Classify the overlays created since the front batch in access.conf again"
   ansible.builtin.include_tasks:
-    file: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/access_conf.yml') }}"
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/access/conf.yml') }}"
     apply:
       delegate_to: "{{ ACCESS_EDGE_HOST }}"
       run_once: true
