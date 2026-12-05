@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 
+from utils.cache.files import read_text
 from utils.networks.wireguard_provider_roles import (
     COMPOSE_BASE,
     FOREIGN_CONTAINER,
@@ -36,6 +38,7 @@ TASKS = (
 )
 DECLARED = {"local": {"subnet": "192.168.240.0/24", SCOPE_FLAG: True}}
 RUNNER = "templates/runner.yml.j2"
+SCRIPT = read_text(str(Path(__file__).with_name("fixtures") / "runner.sh"))
 
 
 def _role(files: dict[str, str | None] | None = None) -> dict[str, str]:
@@ -120,7 +123,7 @@ class TestForeignContainers(unittest.TestCase):
                 "- command:\n    argv:\n      - docker\n      - compose\n"
                 "      - -p\n      - runner\n      - up\n"
             ),
-            "a script": "#!/bin/sh\nexec docker run --rm alpine\n",
+            "a script": SCRIPT,
             "a binary from a variable": '- command: "{{ docker_bin }} run alpine"\n',
             "a binary from a variable in block argv": (
                 '- command:\n    argv:\n      - "{{ bin }}"\n      - create\n'

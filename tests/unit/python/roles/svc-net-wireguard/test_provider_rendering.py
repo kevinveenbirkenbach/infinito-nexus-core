@@ -5,7 +5,6 @@ import json
 import os
 import shlex
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -100,32 +99,14 @@ def rule(command: str) -> tuple[str, dict[str, str]]:
     return argv[3], dict(zip(words[::2], words[1::2], strict=True))
 
 
-FAKE_IP = f"""#!{sys.executable}
-import json, sys
-from pathlib import Path
-state = Path(sys.argv[0]).with_name("rules.json")
-rules = json.loads(state.read_text()) if state.exists() else []
-verb, words = sys.argv[3], sys.argv[4:]
-selector = dict(zip(words[::2], words[1::2]))
-if verb == "add":
-    if selector in rules:
-        sys.exit("RTNETLINK answers: File exists")
-    rules.append(selector)
-else:
-    match = next((r for r in rules if selector.items() <= r.items()), None)
-    if match is None:
-        sys.exit("RTNETLINK answers: No such file or directory")
-    rules.remove(match)
-state.write_text(json.dumps(rules))
-"""
+FAKE_IP = Path(__file__).with_name("fixtures") / "ip"
+RUN_HOOKS = FAKE_IP.with_name("run_hooks.sh")
 
 
 class Kernel:
     def __init__(self, root: str) -> None:
         self.bin = Path(root)
-        fake = self.bin / "ip"
-        fake.write_text(FAKE_IP)
-        fake.chmod(0o755)
+        (self.bin / "ip").symlink_to(FAKE_IP)
 
     def rules(self) -> list[dict[str, str]]:
         state = self.bin / "rules.json"
@@ -142,16 +123,17 @@ class Kernel:
         Returns:
             Every hook command that exited non-zero, as wg-quick runs them.
         """
-        interface = sections(rendered)["Interface"]
+        conf = self.bin / "wg-provider.conf"
+        conf.write_text(rendered)
         env = {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}"}
-        return [
-            f"{key} {command}"
-            for key in keys
-            for command in values(interface, key)
-            if subprocess.run(
-                ["bash", "-c", command], env=env, capture_output=True, check=False
-            ).returncode
-        ]
+        done = subprocess.run(
+            [str(RUN_HOOKS), str(conf), *keys],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return done.stdout.splitlines()
 
 
 def ordering_findings(rendered: str, scope_v4: list[str]) -> list[str]:
