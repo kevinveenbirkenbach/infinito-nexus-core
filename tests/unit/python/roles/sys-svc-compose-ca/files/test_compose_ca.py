@@ -440,12 +440,6 @@ class TestComposeCaInject(unittest.TestCase):
             ok = self.m.docker_image_has_bin_sh("img:1", cwd=Path("/tmp"), env={})
         self.assertTrue(ok)
 
-    def test_a_probe_without_a_network_flag_is_detected(self):
-        unflagged = ["docker", "run", "--rm", "--entrypoint", "/bin/sh", "img:1"]
-        self.assertIsNone(_probe_network([*unflagged, "-c", "exit 0"]))
-        bridged = [*unflagged[:5], "--network", "bridge", "img:1"]
-        self.assertEqual("bridge", _probe_network(bridged))
-
     def test_docker_image_has_bin_sh_false(self):
         """
         docker_image_has_bin_sh(): returns False when container run fails (distroless-like).

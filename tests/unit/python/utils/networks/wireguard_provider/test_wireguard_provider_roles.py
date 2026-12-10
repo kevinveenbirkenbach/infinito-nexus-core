@@ -10,7 +10,7 @@ from utils.networks.wireguard_provider_roles import (
     NO_COMPOSE,
     SCOPE_FLAG,
     SECOND_COMPOSE,
-    SHARED,
+    SHARED_NET,
     UNDECLARED,
     role_findings,
     scope_role_refusals,
@@ -67,7 +67,7 @@ class TestDeclaration(unittest.TestCase):
 
     def test_a_shared_net_provider_is_refused(self) -> None:
         networks = {**DECLARED, "overlay": {"topology": "shared_net"}}
-        self.assertEqual({(SHARED, "")}, _kinds(_role(), networks))
+        self.assertEqual({(SHARED_NET, "")}, _kinds(_role(), networks))
         networks = {**DECLARED, "overlay": {"topology": "default_net"}}
         self.assertEqual(set(), _kinds(_role(), networks))
 

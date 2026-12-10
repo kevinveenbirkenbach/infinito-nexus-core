@@ -7,6 +7,7 @@
     argv: "{{ ['docker', 'inspect', '--type', 'container'] + egress_scope_containers }}"
   register: egress_scope_inspected
   changed_when: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🔍 Inspect the networks they join"
   vars:

@@ -327,6 +327,12 @@ class TestKillswitch(unittest.TestCase):
             "ipv6 on a scope bridge": Packet(
                 iif="agentbr0", family="ipv6", proto="udp", dport=DNS_PORT
             ),
+            "ipv6 dhcp port on a scope bridge": Packet(
+                iif="agentbr0", family="ipv6", proto="udp", dport=67
+            ),
+            "a source outside the scope on a scope bridge": Packet(
+                iif=ROLE_BRIDGE, saddr=LAN_CLIENT, daddr="192.168.1.2", dport=22
+            ),
             "anything through the tunnel": Packet(
                 iif=TUNNEL, saddr=INTERNET, daddr="10.150.20.30", dport=22
             ),
@@ -335,6 +341,13 @@ class TestKillswitch(unittest.TestCase):
                 self.assertTrue(self.ruleset.dropped("input", packet))
         for label, packet in {
             "dhcp": to_host(67, proto="udp"),
+            "dhcp discover without an address": Packet(
+                iif=ROLE_BRIDGE,
+                saddr="0.0.0.0",
+                daddr="255.255.255.255",
+                proto="udp",
+                dport=67,
+            ),
             "a reply": to_host(40000, direction="reply", state="established"),
             "ipv6 from the uplink": Packet(iif=UPLINK, family="ipv6", dport=22),
             "the lan": Packet(
@@ -346,12 +359,17 @@ class TestKillswitch(unittest.TestCase):
 
     def test_the_host_check_catches_an_ipv6_input_path(self) -> None:
         source = read_text(TEMPLATE).replace(
-            "    ip saddr @scope_v4 drop\n    meta nfproto ipv6 iifname @scope_ifaces drop\n{% endif %}\n  }",
+            "    ip saddr @scope_v4 drop\n    iifname @scope_ifaces drop\n{% endif %}\n  }",
             "    ip saddr @scope_v4 drop\n{% endif %}\n  }",
         )
         self.assertNotEqual(read_text(TEMPLATE), source)
-        packet = Packet(iif="agentbr0", family="ipv6", proto="udp", dport=DNS_PORT)
-        self.assertFalse(Ruleset(render(source=source)).dropped("input", packet))
+        ruleset = Ruleset(render(source=source))
+        for packet in (
+            Packet(iif="agentbr0", family="ipv6", proto="udp", dport=DNS_PORT),
+            Packet(iif=ROLE_BRIDGE, saddr=LAN_CLIENT, daddr="192.168.1.2", dport=22),
+        ):
+            with self.subTest(packet=packet):
+                self.assertFalse(ruleset.dropped("input", packet))
 
     def test_scope_ipv6_is_dropped_on_scope_bridges_only(self) -> None:
         self.assertEqual([], ipv6_findings())

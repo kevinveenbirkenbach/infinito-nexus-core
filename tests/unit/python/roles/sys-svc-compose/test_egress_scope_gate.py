@@ -572,5 +572,59 @@ class TestRunningCheck(unittest.TestCase):
         self.assertEqual(["docker", "rm", "--force", "c0"], argv)
 
 
+KILLSWITCH = "roles/sys-svc-compose/tasks/utils/scope/killswitch.yml"
+
+
+class TestKillswitchCoverage(unittest.TestCase):
+    def _covered(self, rc: int, stdout: str, bridge: str = "wgs0123456789ab") -> bool:
+        task = next(
+            task
+            for task in load_yaml_any(str(PROJECT_ROOT / KILLSWITCH))
+            if "ansible.builtin.assert" in task
+        )
+        variables = _with_vars(
+            {
+                "egress_scope_killswitch": {"rc": rc, "stdout": stdout},
+                "container_bridge_name": bridge,
+            },
+            task,
+        )
+        return all(
+            _evaluate(that, variables, True)
+            for that in task["ansible.builtin.assert"]["that"]
+        )
+
+    @staticmethod
+    def _listing(*elements: str) -> str:
+        scope = {"family": "inet", "name": "scope_ifaces", "type": "ifname"}
+        if elements:
+            scope["elem"] = list(elements)
+        return json.dumps({"nftables": [{"metainfo": {}}, {"set": scope}]})
+
+    def test_a_bridge_the_killswitch_covers_starts(self) -> None:
+        self.assertTrue(self._covered(0, self._listing("agentbr0", "wgs0123456789ab")))
+        lone = {"set": {"name": "scope_ifaces", "elem": "wgs0123456789ab"}}
+        self.assertTrue(self._covered(0, json.dumps({"nftables": [lone]})))
+
+    def test_a_bridge_without_killswitch_coverage_never_starts(self) -> None:
+        for label, (rc, stdout) in {
+            "another bridge only": (0, self._listing("agentbr0")),
+            "an empty set": (0, self._listing()),
+            "no killswitch table": (1, ""),
+        }.items():
+            with self.subTest(label):
+                self.assertFalse(self._covered(rc, stdout))
+
+    def test_the_coverage_check_precedes_the_render(self) -> None:
+        tasks = load_yaml_any(str(PROJECT_ROOT / RENDERED))
+        render = next(task for task in tasks if "environment" in task)
+        include = next(
+            task
+            for task in tasks
+            if KILLSWITCH in str(task.get("ansible.builtin.include_tasks", ""))
+        )
+        self.assertLess(tasks.index(include), tasks.index(render))
+
+
 if __name__ == "__main__":
     unittest.main()

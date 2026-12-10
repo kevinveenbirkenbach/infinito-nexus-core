@@ -56,9 +56,9 @@ table inet {{ FIREWALL_TABLE }} {
 {# nocheck: firewall-fragment-accept  skips the scope drop below #}
     ip saddr @scope_v4 ct direction reply accept
 {# nocheck: firewall-fragment-accept  skips the scope drop below #}
-    ip saddr @scope_v4 udp dport 67 accept
+    meta nfproto ipv4 iifname @scope_ifaces udp dport 67 accept
     ip saddr @scope_v4 drop
-    meta nfproto ipv6 iifname @scope_ifaces drop
+    iifname @scope_ifaces drop
 {% endif %}
   }
 

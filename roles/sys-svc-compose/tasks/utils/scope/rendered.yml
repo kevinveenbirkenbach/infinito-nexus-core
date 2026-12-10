@@ -2,6 +2,9 @@
 # Param: egress_scope_dir  the compose project directory to render, the instance or a staging directory.
 # Param: egress_scope_own  scope network name to the bridge name, subnet and bind allowlist its role keeps to, from the egress_scope_networks filter.
 # Param: egress_scope_dns  the scope's resolvers every service must use.
+- name: "🧯 Check that the provider killswitch covers '{{ application_id }}'"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/scope/killswitch.yml') }}"
+
 - name: "🔍 Read the Docker Engine version of '{{ application_id }}'"
   ansible.builtin.command:
     argv: [docker, version, --format, json]

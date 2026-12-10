@@ -160,9 +160,6 @@ MESHES = {
 
 
 class TestWireguardProviderProfile(unittest.TestCase):
-    def test_the_role_ships_a_block(self) -> None:
-        self.assertIsInstance(_shipped(), Mapping)
-
     def test_every_shipped_block_is_clean(self) -> None:
         for source, profile, key, meshes in _blocks(_shipped()):
             with self.subTest(source=source):

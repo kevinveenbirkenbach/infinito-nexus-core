@@ -94,6 +94,7 @@
         argv: "{{ ['docker', 'inspect', '--type', 'container'] + wireguard_scope_containers }}"
       register: wireguard_scope_inspected
       changed_when: false
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
     - name: "🛑 Refuse a scoped container that may route out beside its scope"
       ansible.builtin.fail:

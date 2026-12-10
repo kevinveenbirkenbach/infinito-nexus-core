@@ -30,7 +30,6 @@ TEXT_SUFFIXES: tuple[str, ...] = (".j2", ".yml", ".yaml", ".sh", ".py", ".servic
 
 UNKNOWN = "unknown"
 UNDECLARED = "undeclared"
-SHARED = "shared_net"
 NO_COMPOSE = "no_compose"
 SECOND_COMPOSE = "second_compose"
 FOREIGN_CONTAINER = "foreign_container"
@@ -38,7 +37,7 @@ FOREIGN_CONTAINER = "foreign_container"
 _REASONS = {
     UNKNOWN: "is not a role of this repository",
     UNDECLARED: f"does not declare networks.local.{SCOPE_FLAG}: true",
-    SHARED: "provides a shared_net overlay, whose subnet lives on the shared "
+    SHARED_NET: "provides a shared_net overlay, whose subnet lives on the shared "
     "network while its services route out beside the scope",
     NO_COMPOSE: f"has no {ROLE_FILE_TEMPL_COMPOSE}, so its containers come from "
     "elsewhere",
@@ -160,7 +159,7 @@ def static_findings(files: Mapping[str, str], networks: Mapping) -> list[Finding
     """
     found = []
     if ((networks or {}).get("overlay") or {}).get("topology") == SHARED_NET:
-        found.append(Finding(SHARED))
+        found.append(Finding(SHARED_NET))
     if ROLE_FILE_TEMPL_COMPOSE not in files:
         found.append(Finding(NO_COMPOSE))
     for path, text in sorted(files.items()):
