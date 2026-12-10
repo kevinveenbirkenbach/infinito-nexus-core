@@ -208,20 +208,19 @@ class TestWriteGate(unittest.TestCase):
     def test_a_final_write_lands_only_byte_identical_to_the_vetted_stage(
         self,
     ) -> None:
-        stage = _stage()
+        variables = self._variables(SCOPED)
         staged = {
-            Path(str(task["stack_host_template"]["dest"])).name
-            for task in stage
+            _evaluate(task["stack_host_template"]["dest"], variables)
+            for task in _stage()
             if "stack_host_template" in task
         }
-        variables = self._variables(SCOPED)
         for task in _final_writes():
             validate = _evaluate(task["stack_host_template"]["validate"], variables)
             with self.subTest(validate=validate):
                 command = shlex.split(validate)
                 self.assertEqual(["cmp", "-s", "%s"], command[:3])
                 self.assertTrue(command[3].startswith(STAGE))
-                self.assertIn(Path(command[3]).name, staged)
+                self.assertIn(command[3], staged)
 
     def test_a_differing_render_is_refused_by_the_validation(self) -> None:
         validate = _evaluate(

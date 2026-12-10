@@ -273,6 +273,18 @@ class TestRunningContainers(unittest.TestCase):
         volumes = [{"Name": "data", "Driver": "local", "Options": inside}]
         self.assertEqual([], _inspect(_inspected(Mounts=mount), volumes=volumes))
 
+    def test_a_refused_volume_names_its_option_keys_only(self) -> None:
+        mount = [{"Type": "volume", "Name": "data", "Source": "/var/lib/x"}]
+        options = {
+            "type": "cifs",
+            "o": "username=u,password=hunter2",
+            "device": "//nas/x",
+        }
+        volumes = [{"Name": "data", "Driver": "local", "Options": options}]
+        (finding,) = _inspect(_inspected(Mounts=mount), volumes=volumes)
+        self.assertNotIn("hunter2", finding)
+        self.assertIn("device", finding)
+
     def test_the_scope_network_must_be_the_scope_s_own_bridge(self) -> None:
         for label, network in {
             "macvlan": _network(Driver="macvlan"),

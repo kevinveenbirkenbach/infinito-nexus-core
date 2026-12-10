@@ -29,6 +29,7 @@ BRIDGE_MEMBER = "192.168.243.10"
 ROLE_MEMBER = "192.168.101.5"
 SECOND_HOME = "172.18.0.5"
 INTERNET = "198.51.100.30"
+UNADDRESSED = "0.0.0.0"  # noqa: S104 - a DHCP discover source, no bind address
 LAN_CLIENT = "192.168.1.30"
 LAN_TARGET = "192.168.1.20"
 CENTRAL = "10.100.0.1"
@@ -252,6 +253,50 @@ def ipv6_findings(source: str | None = None) -> list[str]:
     return found
 
 
+def spoof_findings(ruleset: Ruleset) -> list[str]:
+    cases = {
+        "an internet source on dhcp": (
+            Packet(
+                iif=ROLE_BRIDGE,
+                saddr=INTERNET,
+                daddr="192.168.1.2",
+                proto="udp",
+                dport=67,
+            ),
+            True,
+        ),
+        "an internet source routed onward": (
+            _outbound(INTERNET, UPLINK, saddr=INTERNET),
+            True,
+        ),
+        "a second-home source on a scope bridge": (
+            _outbound(INTERNET, TUNNEL, saddr=SECOND_HOME),
+            True,
+        ),
+        "ipv6 on a scope bridge": (Packet(iif="agentbr0", family="ipv6"), True),
+        "a scope member": (_outbound(INTERNET, TUNNEL), False),
+        "a dhcp discover without an address": (
+            Packet(
+                iif=ROLE_BRIDGE,
+                saddr=UNADDRESSED,
+                daddr="255.255.255.255",
+                proto="udp",
+                dport=67,
+            ),
+            False,
+        ),
+        "an internet source on the uplink": (
+            Packet(iif=UPLINK, saddr=INTERNET, daddr="192.168.1.2", dport=22),
+            False,
+        ),
+    }
+    return [
+        label
+        for label, (packet, dropped) in cases.items()
+        if ruleset.dropped("prerouting_spoof", packet) != dropped
+    ]
+
+
 class TestKillswitch(unittest.TestCase):
     def setUp(self) -> None:
         self.rendered = render()
@@ -343,7 +388,7 @@ class TestKillswitch(unittest.TestCase):
             "dhcp": to_host(67, proto="udp"),
             "dhcp discover without an address": Packet(
                 iif=ROLE_BRIDGE,
-                saddr="0.0.0.0",
+                saddr=UNADDRESSED,
                 daddr="255.255.255.255",
                 proto="udp",
                 dport=67,
@@ -370,6 +415,24 @@ class TestKillswitch(unittest.TestCase):
         ):
             with self.subTest(packet=packet):
                 self.assertFalse(ruleset.dropped("input", packet))
+
+    def test_a_spoofed_scope_source_is_dropped_before_routing(self) -> None:
+        self.assertEqual([], spoof_findings(self.ruleset))
+
+    def test_the_spoof_check_catches_a_missing_source_drop(self) -> None:
+        source = read_text(TEMPLATE).replace(
+            "    iifname @scope_ifaces ip saddr != @scope_v4 ip saddr != 0.0.0.0 drop\n",
+            "",
+        )
+        self.assertNotEqual(read_text(TEMPLATE), source)
+        self.assertEqual(
+            [
+                "an internet source on dhcp",
+                "an internet source routed onward",
+                "a second-home source on a scope bridge",
+            ],
+            spoof_findings(Ruleset(render(source=source))),
+        )
 
     def test_scope_ipv6_is_dropped_on_scope_bridges_only(self) -> None:
         self.assertEqual([], ipv6_findings())

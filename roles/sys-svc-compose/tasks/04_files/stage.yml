@@ -9,14 +9,14 @@
 
 - name: "📁 Create the staged env directory of '{{ application_id }}'"
   ansible.builtin.file:
-    path: "{{ compose_scope_stage.path }}/.env"
+    path: "{{ [compose_scope_stage.path, '.env'] | path_join }}"
     state: directory
     mode: "0700"
 
 - name: "📁 Stage the env file of '{{ application_id }}'"
   stack_host_template:
     src: "{{ item }}"
-    dest: "{{ compose_scope_stage.path }}/.env/env"
+    dest: "{{ [compose_scope_stage.path, '.env', 'env'] | path_join }}"
     mode: "0600"
   with_first_found:
     - files: "{{ compose_env_sources }}"
@@ -25,7 +25,7 @@
 - name: "📁 Stage the compose override of '{{ application_id }}'"
   stack_host_template:
     src: "{{ item }}"
-    dest: "{{ compose_scope_stage.path }}/compose.override.yml"
+    dest: "{{ [compose_scope_stage.path, 'compose.override.yml'] | path_join }}"
     mode: "0600"
   with_first_found:
     - files: "{{ compose_override_sources }}"
@@ -34,7 +34,7 @@
 - name: "📁 Stage the compose file of '{{ application_id }}'"
   stack_host_template:
     src: "{{ item }}"
-    dest: "{{ compose_scope_stage.path }}/compose.yml"
+    dest: "{{ [compose_scope_stage.path, 'compose.yml'] | path_join }}"
     mode: "0600"
   with_first_found:
     - files:

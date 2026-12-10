@@ -68,9 +68,7 @@ group; outside swarm mode a host the mesh CLI gave no mesh is skipped.
   lifetime, or the path will not carry a full-size payload. A spoke
   awaits its hub, a full-mesh member every peer, a named hub every spoke that
   does not roam, and the swarm manager none.
-- A provider client mode that routes listed Docker networks and Incus bridges
-  through a commercial WireGuard VPN and drops their traffic whenever the
-  tunnel is down, see [Provider Egress](#provider-egress).
+- **Provider egress:** a provider client mode that routes listed Docker networks and Incus bridges through a commercial WireGuard VPN and drops their traffic whenever the tunnel is down, see [Provider Egress](#provider-egress).
 
 ## Administration
 
@@ -196,8 +194,9 @@ python3 -m cli.administration.inventory.mesh \
 - A host carries one MTU on every interface. Each of its meshes adds the
   addresses the host dials on it. A mesh it dials nobody on adds the public
   resolvers of its family, unless the host already dials an address of that
-  family on another mesh. An accepted provider profile adds the IPv4 address
-  its endpoint resolved to. One IPv6 target among them makes the host subtract
+  family on another mesh.
+  An accepted provider profile adds the IPv4 address its endpoint resolved to.
+  One IPv6 target among them makes the host subtract
   80 bytes everywhere.
 - An endpoint without an address in its mesh's family, an unreachable
   resolver, or a host with no address of that family fails the deploy before
@@ -301,6 +300,7 @@ It matches interfaces by name, so it loads while `wg-provider` does not exist ye
 - Scope traffic is forwarded only into `wg-provider`, within the scope, to a listed mesh destination, to a listed LAN destination or as a reply to a local address; everything else from the scope is dropped.
   When the tunnel is down the scope is offline, not leaking.
   A second rule keys on the interface: a packet entering on a scope bridge with an address outside the scope leaves only into `wg-provider`.
+- Before routing, a scope bridge drops every packet whose source lies outside the scope, except a DHCP discover from `0.0.0.0`, and every IPv6 packet, so a spoofed source never makes the host answer or send an ICMP error through the uplink.
 - Every DNS packet of the scope, UDP and TCP port 53, to any address but the provider's resolvers is rewritten to the provider's first resolver, which covers Incus instances and clients that query a resolver directly.
   The scope's DNS never depends on the host's resolv.conf.
 - Nothing enters the host through the tunnel, and nothing that arrives on a scope bridge reaches the host except DHCP, whatever its source address, so single sign-on through `host-gateway` is closed to a scoped role as well.

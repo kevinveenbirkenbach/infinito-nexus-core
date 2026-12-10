@@ -48,7 +48,9 @@ def _texts() -> dict[str, str]:
 
 class TestContainerContractIsNeutral(unittest.TestCase):
     def test_the_lint_covers_the_container_base(self) -> None:
-        self.assertIn(f"{NEUTRAL_ROLE}/templates/base.yml.j2", _texts())
+        self.assertIn(
+            PROJECT_ROOT / NEUTRAL_ROLE / "templates" / "base.yml.j2", neutral_files()
+        )
 
     def test_the_container_contract_is_neutral(self) -> None:
         self.assertEqual([], findings(_texts()))

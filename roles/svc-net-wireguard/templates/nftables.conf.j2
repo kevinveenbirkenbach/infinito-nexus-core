@@ -99,6 +99,12 @@ table inet {{ FIREWALL_TABLE }} {
   }
 {% if _scoped %}
 
+  chain prerouting_spoof {
+    type filter hook prerouting priority raw; policy accept;
+    iifname @scope_ifaces ip saddr != @scope_v4 ip saddr != 0.0.0.0 drop
+    meta nfproto ipv6 iifname @scope_ifaces drop
+  }
+
   chain prerouting_nat {
     type nat hook prerouting priority dstnat - 10; policy accept;
     ip saddr @scope_v4 meta l4proto { tcp, udp } th dport {{ NETWORK_DNS_PORT }} ip daddr != @provider_dns dnat ip to {{ _plan.dns | first }}

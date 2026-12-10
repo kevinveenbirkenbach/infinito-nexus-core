@@ -1,5 +1,6 @@
 ---
 # Param: compose_scope_vetted  whether each file must match its vetted copy under compose_scope_stage.path byte for byte.
+# Param: compose_scope_stage  the staging directory stage.yml registered, read only when compose_scope_vetted holds.
 # Param: compose_env_sources  the env file candidates of the role, first found wins.
 # Param: compose_override_sources  the compose override candidates of the role, first found wins.
 - name: "📁 Create (optional) '{{ lookup('container', application_id, 'files.env') }}'"
@@ -8,7 +9,7 @@
     dest: "{{ lookup('container', application_id, 'files.env') }}"
     mode: "0640"
     force: true
-    validate: "{{ ('cmp -s %s ' ~ compose_scope_stage.path ~ '/.env/env') if compose_scope_vetted | bool else omit }}"
+    validate: "{{ ('cmp -s %s ' ~ ([compose_scope_stage.path, '.env', 'env'] | path_join)) if compose_scope_vetted | bool else omit }}"
   notify:
     - compose-up
     - compose-build
@@ -23,7 +24,7 @@
     dest: "{{ lookup('container', application_id, 'files.compose_override') }}"
     mode: "0640"
     force: true
-    validate: "{{ ('cmp -s %s ' ~ compose_scope_stage.path ~ '/compose.override.yml') if compose_scope_vetted | bool else omit }}"
+    validate: "{{ ('cmp -s %s ' ~ ([compose_scope_stage.path, 'compose.override.yml'] | path_join)) if compose_scope_vetted | bool else omit }}"
   notify: compose-up
   with_first_found:
     - files: "{{ compose_override_sources }}"
@@ -36,7 +37,7 @@
     dest: "{{ lookup('container', application_id, 'files.compose') }}"
     mode: "0640"
     force: true
-    validate: "{{ ('cmp -s %s ' ~ compose_scope_stage.path ~ '/compose.yml') if compose_scope_vetted | bool else omit }}"
+    validate: "{{ ('cmp -s %s ' ~ ([compose_scope_stage.path, 'compose.yml'] | path_join)) if compose_scope_vetted | bool else omit }}"
   with_first_found:
     - files:
         - "compose.yml.j2"

@@ -21,7 +21,7 @@
   failed_when: false
   check_mode: false
 
-- name: "🛑 Refuse to start '{{ application_id }}' while the killswitch does not cover its bridge"
+- name: "🛑 Refuse '{{ application_id }}' while the killswitch misses its bridge"
   vars:
     egress_scope_covered: >-
       {{ (egress_scope_killswitch.stdout | default('{}', true) | from_json).nftables | default([])

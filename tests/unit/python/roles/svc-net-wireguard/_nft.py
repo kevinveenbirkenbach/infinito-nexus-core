@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-PRIORITIES = {"filter": 0, "dstnat": -100, "srcnat": 100}
+PRIORITIES = {"raw": -300, "filter": 0, "dstnat": -100, "srcnat": 100}
 TERMINAL = ("accept", "drop", "masquerade", "dnat")
 _TOKEN = re.compile(r'"[^"]*"|[{}]|,|!=|[^\s{},]+')
 

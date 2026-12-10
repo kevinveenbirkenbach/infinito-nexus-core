@@ -5,7 +5,7 @@
 - name: "🔍 List the containers of every scoped compose project"
   ansible.builtin.command:
     argv:
-      - docker
+      - docker # nocheck: raw-docker - svc-net-wireguard runs this before sys-svc-container installs the container wrapper
       - ps
       - --all
       - --quiet

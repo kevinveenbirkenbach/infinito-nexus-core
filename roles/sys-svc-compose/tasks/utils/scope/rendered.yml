@@ -7,14 +7,14 @@
 
 - name: "🔍 Read the Docker Engine version of '{{ application_id }}'"
   ansible.builtin.command:
-    argv: [docker, version, --format, json]
+    argv: [container, version, --format, json]
   register: egress_scope_engine_version
   changed_when: false
   check_mode: false
 
 - name: "🔍 Read the Compose version of '{{ application_id }}'"
   ansible.builtin.command:
-    argv: [docker, compose, version, --short]
+    argv: [container, compose, version, --short]
   register: egress_scope_compose_version
   changed_when: false
   check_mode: false

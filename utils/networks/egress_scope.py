@@ -245,7 +245,9 @@ def volume_breaches(owner: str, volume: Volume, allowed: Iterable[str]) -> list[
         and bind_allowed(options.get("device", ""), allowed)
     ):
         return []
-    return [f"{owner} mounts volume {volume.name} with driver options {options}"]
+    return [
+        f"{owner} mounts volume {volume.name} with driver options {sorted(options)}"
+    ]
 
 
 def allowlists(own: Mapping, project: str = "") -> tuple[list[str], list[str]]:
