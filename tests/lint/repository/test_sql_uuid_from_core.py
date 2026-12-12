@@ -12,8 +12,6 @@ _EXTENSION_UUID = re.compile(r"\buuid_generate_v[1-5]\s*\(", re.IGNORECASE)
 
 class TestSqlUuidFromCore(unittest.TestCase):
     def test_role_sql_generates_uuids_without_an_extension(self) -> None:
-        # uuid_generate_v4() lives in the uuid-ossp extension, which an app database
-        # need not expose to the role's psql session (Penpot#0, run 48905390091).
         findings: list[str] = []
         for path in iter_non_ignored_files(extensions=(".sql", ".sql.j2")):
             rel = str(path).replace(f"{PROJECT_ROOT}/", "")
