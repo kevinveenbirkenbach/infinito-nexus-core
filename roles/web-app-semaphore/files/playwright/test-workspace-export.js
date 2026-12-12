@@ -441,7 +441,6 @@ exports.register = function (shared) {
       expect(sent[2].trim(), `${LABEL}: ${what} must address the foreign domain of the scratch users`).toBe("example.invalid");
     }
 
-
     test.beforeAll(async ({ browser }) => {
       workspaces.skipUnlessWorkspaces();
       shared.skipUnlessServiceEnabled("sso");
@@ -571,7 +570,6 @@ exports.register = function (shared) {
       expectMailed(exported.run, [world.standing, world.second], "the export notice");
     });
 
-
     test("export: refuses a non-owner and a missing recipient", async () => {
       test.setTimeout(resolveTimeout(2 * EXPORT_RUN_MS + LOGIN_MS));
       const outsider = await scratchUser("outsider");
@@ -597,7 +595,6 @@ exports.register = function (shared) {
         await leaveGroup(world.ownerGroup, newcomer);
       }
     });
-
 
     test("export: a new owner is announced daily", async () => {
       test.setTimeout(resolveTimeout(2 * ANNOUNCE_RUN_MS + LOGIN_MS));
@@ -630,7 +627,6 @@ exports.register = function (shared) {
         await leaveGroup(world.ownerGroup, newcomer);
       }
     });
-
 
     test("export: only direct members of the pinned owner group count", async () => {
       test.setTimeout(resolveTimeout(4 * EXPORT_RUN_MS + LOGIN_MS));
