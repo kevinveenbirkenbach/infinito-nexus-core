@@ -141,7 +141,8 @@ WORDPRESS_DESIGN_CONFIG:
   directory: "{{ WORDPRESS_DESIGN_DIRECTORY }}"
   logos: "{{ WORDPRESS_DESIGN_LOGOS if WORDPRESS_DESIGN.logo is string else {} }}"
   stylesheets: "{{ WORDPRESS_DESIGN_STYLESHEETS }}"
-  global_styles: "{{ {WORDPRESS_DEFAULT_THEME: lookup('file', [role_path, 'files/json/global-styles.' ~ WORDPRESS_DEFAULT_THEME ~ '.json'] | path_join) | from_json} }}"
+  global_styles: "{{ {WORDPRESS_DEFAULT_THEME: lookup('file', [role_path, 'files/json/global-styles.' ~ WORDPRESS_DEFAULT_THEME ~ '.json'] | path_join) | from_json}
+    }}"
   scheme:
     name: "{{ service_provider.platform.titel }}"
     colors:
