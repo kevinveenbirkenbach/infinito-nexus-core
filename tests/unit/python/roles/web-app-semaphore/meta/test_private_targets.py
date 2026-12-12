@@ -71,6 +71,16 @@ class TestSharedTargetIsPrivateTarget(unittest.TestCase):
         self.assertNotEqual(shared_target_rounds(self.variants), [])
         self.assertEqual(uncovered_targets(self.variants, self.env), [])
 
+    def test_a_worktree_slot_target_is_accepted_in_compose_and_swarm(self):
+        for slot in (1, 7, 42):
+            env = {
+                **self.env,
+                "INFINITO_SUBNET": f"172.30.{slot}.0/24",
+                "INFINITO_SWARM_LAB_SUBNET": f"10.160.{slot}.0/24",
+            }
+            with self.subTest(slot=slot):
+                self.assertEqual(uncovered_targets(self.variants, env), [])
+
     def test_negative_control_a_round_without_the_lab_network_is_reported(self):
         variants = copy.deepcopy(self.variants)
         index = shared_target_rounds(variants)[0]
