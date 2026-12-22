@@ -88,7 +88,7 @@ The corporate theme follows the light or dark mode of the browser. Another theme
 | Mode | Terminal | Instance account |
 | --- | --- | --- |
 | `sandbox` (default) | Inside the agent container, under the isolating runtime | None |
-| `user` | Over SSH into the instance the role deploys to, as `services.hermes.terminal.user` (`hermes`) | Locked password, the comment `Hermes terminal of web-app-hermes`, the generated `secrets.credentials.terminal_ssh_key` as its only authorized key, no sudo |
+| `user` | Over SSH into the instance the role deploys to, as `services.hermes.terminal.user` (`hermes`) | Locked password, the comment `Hermes terminal of web-app-hermes`, the generated `secrets.credentials.terminal_ssh_key` as its only authorized key, kept in the root-owned `/etc/ssh/authorized_keys.d/web-app-hermes` and not in the home, no sudo |
 | `root` | As `user` | As `user`, plus `NOPASSWD: ALL` in `/etc/sudoers.d/hermes`, validated with `visudo -cf` |
 
 With `user` or `root`, `config.yaml` sets `terminal.backend: ssh` towards `host.docker.internal`, the container gets that host alias and the private key as the secret `/run/secrets/hermes-terminal-key`, and the terminal starts in `services.hermes.terminal.local_dir` (`/srv/hermes-local`), where Hermes keeps its own changes. With the vault on, the deploy also attaches the key to the vault entry `Hermes/terminal`. In `sandbox`, `config.yaml` carries no `terminal` section, so the agent keeps its local backend.

@@ -20,10 +20,13 @@
         path: "{{ HERMES_TERMINAL.local_dir }}"
         state: absent
 
-- name: "🗑️ Remove the sshd variable grant of the terminal account"
+- name: "🗑️ Remove the sshd settings and the authorized key of the terminal account"
   ansible.builtin.file:
-    path: "{{ HERMES_TERMINAL_SSHD_DROPIN }}"
+    path: "{{ item }}"
     state: absent
+  loop:
+    - "{{ HERMES_TERMINAL_KEYS_FILE }}"
+    - "{{ HERMES_TERMINAL_SSHD_DROPIN }}"
   notify: sshd-restart
 
 - name: "🗑️ Remove the terminal key from the Hermes configuration"

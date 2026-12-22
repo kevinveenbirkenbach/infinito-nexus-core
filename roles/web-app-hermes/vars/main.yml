@@ -48,6 +48,7 @@ HERMES_TERMINAL_CONFIG: >-
      'key': lookup('volume', application_id, 'hermes_terminal_key').target, 'cwd': HERMES_TERMINAL.local_dir,
      'env': HERMES_TERMINAL_PASSTHROUGH}) }}
 HERMES_TERMINAL_PASSTHROUGH: "{{ ['GITHUB_TOKEN'] if HERMES_GITHUB_TOKEN | length > 0 else [] }}"
+HERMES_TERMINAL_KEYS_FILE: "{{ [ '/etc/ssh/authorized_keys.d', application_id ] | path_join }}" # Outside the home, whose owner could point a path in it elsewhere
 HERMES_TERMINAL_SSHD_DROPIN: "{{ [DIR_SSHD_DROPINS, application_id ~ '-terminal-env.conf'] | path_join }}"
 HERMES_SNAPSHOT: "{{ HERMES_TERMINAL.snapshot }}"
 HERMES_SNAPSHOT_ENABLED: "{{ HERMES_TERMINAL_ENABLED | bool and HERMES_SNAPSHOT.api | length > 0 }}"

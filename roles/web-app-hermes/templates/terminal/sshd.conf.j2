@@ -1,0 +1,5 @@
+Match User {{ HERMES_TERMINAL_USER }}
+    AuthorizedKeysFile {{ HERMES_TERMINAL_KEYS_FILE }}
+{% if HERMES_TERMINAL_PASSTHROUGH | length > 0 %}
+    AcceptEnv {{ HERMES_TERMINAL_PASSTHROUGH | join(' ') }}
+{% endif %}
