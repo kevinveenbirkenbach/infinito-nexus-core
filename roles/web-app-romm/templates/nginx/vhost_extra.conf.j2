@@ -1,0 +1,23 @@
+{% set _picture_sources = ["'self'", 'data:', 'blob:', lookup('cdn', 'web-svc-cdn').urls.root] %}
+{% if lookup('config', application_id, 'services.matomo.enabled') | bool %}
+{% set _ = _picture_sources.append(lookup('tls', 'web-app-matomo', 'url.origin')) %}
+{% endif %}
+# The shared policy lets a page load pictures from any host, and RomM falls back to the address of the picture service for a cover it did not store.
+add_header Content-Security-Policy "img-src {{ _picture_sources | join(' ') }}" always;
+# The shared location drops the sandbox RomM puts on uploaded HTML manuals and on library files.
+add_header Content-Security-Policy $upstream_http_content_security_policy always;
+
+# require-corp would block the shared stylesheet, which comes from the CDN host; credentialless isolates the page as well.
+set $romm_embedder_policy "";
+if ($request_uri ~ "^/rom/.*/(ejs|jsdos)(\?|$)") {
+  set $romm_embedder_policy "credentialless";
+}
+add_header Cross-Origin-Embedder-Policy $romm_embedder_policy always;
+{% if ROMM_OIDC_ENABLED | bool %}
+
+{% with sso_proxy_enabled = false, proxy_lua_enabled = false, location = '= ' ~ ROMM_OIDC_CALLBACK_PATH, webserver_location_extra_configuration = 'proxy_intercept_errors on; error_page 401 403 = @romm_refused;' %}
+{% include 'roles/sys-svc-proxy/templates/location/html.conf.j2' %}
+{% endwith %}
+
+{% include 'roles/web-app-romm/templates/nginx/refused.conf.j2' %}
+{% endif %}

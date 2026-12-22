@@ -1,0 +1,8 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "🐳 Finalize compose deploy for '{{ application_id }}'"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/finalize.yml') }}"
+
+- name: "👥 Converge the RomM accounts on the role groups"
+  ansible.builtin.include_tasks: utils/rbac.yml

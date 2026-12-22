@@ -1,0 +1,5 @@
+---
+emulatorjs:
+  netplay:
+    # EmulatorJS fetches its netplay cores from cdn.emulatorjs.org instead of the image
+    enabled: false

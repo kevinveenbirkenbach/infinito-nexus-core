@@ -1,0 +1,33 @@
+html.r-app {
+  --r-color-bg: var(--design-surface-1);
+  --r-color-bg-elevated: var(--design-surface-2);
+  --r-color-surface: var(--design-surface-2);
+  --r-color-surface-hover: var(--design-surface-hover);
+  --r-color-panel: var(--design-surface-2);
+  --r-color-panel-border: var(--design-border);
+  --r-color-tooltip-bg: var(--design-surface-3);
+  --r-color-tooltip-border: var(--design-border);
+  --r-color-toast-bg: var(--design-surface-3);
+  --r-color-auth-glass: rgba(var(--design-surface-2-rgb), 0.92);
+  --r-color-cover-placeholder: var(--design-surface-2);
+  --r-color-cover-placeholder-bright: var(--design-surface-3);
+  --r-color-fg: var(--design-text);
+  --r-color-fg-heading: var(--design-text);
+  --r-color-fg-secondary: var(--design-text);
+  --r-color-fg-muted: var(--design-text-muted);
+  --r-color-fg-faint: var(--design-text-muted);
+  --r-color-border: var(--design-border);
+  --r-color-border-strong: var(--design-border-strong);
+  --r-color-focus: var(--design-link);
+  --r-color-success: var(--design-success);
+  --r-color-warning: var(--design-warning);
+  --r-color-danger: var(--design-danger);
+  --r-color-info: var(--design-info);
+  --r-color-warning-fg: var(--design-warning);
+  --r-color-danger-fg: var(--design-danger);
+  --r-color-brand-primary: var(--design-link);
+  --r-color-brand-primary-hover: var(--design-primary-hover);
+  --r-color-brand-primary-pressed: var(--design-primary-active);
+  --r-color-brand-primary-solid: var(--design-primary);
+  --r-color-brand-on-primary: var(--design-on-primary);
+}

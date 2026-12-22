@@ -1,0 +1,13 @@
+---
+flags:
+  script-src:
+    wasm-unsafe-eval: true # nocheck: csp-unsafe  Reason: EmulatorJS, Ruffle, js-dos and FAKE-08 are WebAssembly; without it no game starts. It admits WebAssembly compilation only, no JavaScript eval
+whitelist:
+  script-src-elem:
+    - "blob:"
+  connect-src:
+    - "blob:"
+  worker-src:
+    - "blob:"
+  media-src:
+    - "blob:"
