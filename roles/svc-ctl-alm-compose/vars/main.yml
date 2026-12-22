@@ -4,11 +4,16 @@ system_service_id: svc-ctl-alm-compose@
 
 SYSTEMCTL_ALARM_COMPOSER_SUBSERVICES: >-
   {{
-    ['svc-ctl-alm-email']
+    (
+      ['svc-ctl-alm-email']
+      if lookup('service', 'svc-ctl-alm-email').required
+      else []
+    )
     +
     (
       ['svc-ctl-alm-telegram']
-      if (TELEGRAM_BOT_TOKEN | default('') | trim != '')
+      if lookup('service', 'svc-ctl-alm-telegram').required
+         and (TELEGRAM_BOT_TOKEN | default('') | trim != '')
          and (TELEGRAM_CHAT_ID  | default('') | trim != '')
       else []
     )
