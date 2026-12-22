@@ -30,6 +30,8 @@ API_PATHS = (
     "/realtime",
     "/mcp/",
     "/health/readiness",
+    "/get_images",
+    "/v2/login/other",
 )
 PUBLIC_PATHS = (
     "/",
@@ -48,6 +50,13 @@ PUBLIC_PATHS = (
     "/v2/model/info",
     "/spend/logs",
     "/global/spend",
+    "/litellm-asset-prefix/_next/static/chunks/main.js",
+    "/favicon.ico",
+    "/get_favicon",
+    "/get_image",
+    "/v2/login",
+    "/v2/user/info",
+    "/v2/team/list",
 )
 
 

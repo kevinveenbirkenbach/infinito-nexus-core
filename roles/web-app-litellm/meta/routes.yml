@@ -57,3 +57,18 @@ paths:
   budgets:
     location: "^~ /budget/"
     class: public
+  ui_assets:
+    location: "^~ /litellm-asset-prefix/"
+    class: public
+  ui_icons:
+    location: "~ ^/(favicon\\.ico|get_favicon|get_image)$"
+    class: public
+  login_v2:
+    location: "= /v2/login"
+    class: public
+  users_v2:
+    location: "= /v2/user/info"
+    class: public
+  teams_v2:
+    location: "= /v2/team/list"
+    class: public
