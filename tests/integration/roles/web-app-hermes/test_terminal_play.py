@@ -18,7 +18,7 @@ USER = "hermes-fixture"
 FORMER_USER = "hermes-fixture-former"
 FOREIGN_USER = "hermes-fixture-foreign"
 COMMENT = "Hermes terminal of web-app-hermes"
-PASSWD = {FORMER_USER: COMMENT, FOREIGN_USER: "Someone else"}
+PASSWD = {USER: COMMENT, FORMER_USER: COMMENT, FOREIGN_USER: "Someone else"}
 
 
 @unittest.skipUnless(shutil.which("ansible-playbook"), "ansible-playbook is required")
@@ -30,14 +30,24 @@ class TestTerminalPlay(unittest.TestCase):
         self.sudoers.mkdir()
         self.bin = self.work / "bin"
         self.bin.mkdir()
-        self._stub(
-            "getent",
-            "cat <<'ROWS'\n"
-            + "".join(
+        self.rows = self.work / "passwd"
+        self.rows.write_text(
+            "".join(
                 f"{user}:x:{uid}:{uid}:{comment}:/home/{user}:/bin/bash\n"
                 for uid, (user, comment) in enumerate(PASSWD.items(), start=61001)
-            )
-            + "ROWS\n",
+            ),
+            encoding="utf-8",
+        )
+        self._stub("getent", f'grep "^${{2:-}}" {self.rows} || exit 2\n')
+        self.calls = self.work / "calls"
+        self.calls.touch()
+        for name in ("usermod", "crontab", "loginctl"):
+            self._stub(name, f'echo "{name} $*" >> {self.calls}\n')
+        self._stub(
+            "pkill",
+            f'echo "pkill $*" >> {self.calls}\n'
+            f'[ ! -e "{self.work}/ended-$3" ] || exit 1\n'
+            f'touch "{self.work}/ended-$3"\n',
         )
         self.playbook = self.work / "playbook.yml"
         dump_yaml(
@@ -84,6 +94,11 @@ class TestTerminalPlay(unittest.TestCase):
             "ansible_python_interpreter": sys.executable,
             "application_id": "web-app-hermes",
             "DIR_SYSTEM_SERVICE": str(self.work),
+            "SYS_SERVICE_VERSION_SUFFIX": ".fixture",
+            "HERMES_TERMINAL": {"local_dir": str(self.work / "local")},
+            "HERMES_TERMINAL_KEYS_FILE": str(self.work / "keys"),
+            "HERMES_TERMINAL_KEY_PATH_HOST": str(self.work / "terminal.key"),
+            "HERMES_TERMINAL_SSHD_DROPIN": str(self.work / "sshd.conf"),
             "HERMES_TERMINAL_MODE": mode,
             "HERMES_TERMINAL_USER": USER,
             "HERMES_TERMINAL_COMMENT": COMMENT,
@@ -127,6 +142,22 @@ class TestTerminalPlay(unittest.TestCase):
         self._play("root", HERMES_SNAPSHOT_ENABLED=True)
         self.assertFalse(former.exists())
         self.assertTrue(foreign.exists())
+
+    def test_the_sandbox_switch_ends_what_runs_as_the_removed_accounts(self) -> None:
+        result = self._play("sandbox")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        calls = [
+            line.split()
+            for line in self.calls.read_text(  # nocheck: cache-read tempdir log
+                encoding="utf-8"
+            ).splitlines()
+        ]
+        for user in (USER, FORMER_USER):
+            with self.subTest(user=user):
+                programs = [call[0] for call in calls if call[-1] == user]
+                self.assertEqual("usermod", programs[0])
+                self.assertEqual(["pkill", "pkill"], programs[-2:])
+        self.assertFalse([call for call in calls if call[-1] == FOREIGN_USER])
 
 
 if __name__ == "__main__":

@@ -8,6 +8,11 @@
 - name: "🗑️ Remove the terminal account this role created and its files"
   when: HERMES_TERMINAL_COMMENT in (ansible_facts.getent_passwd[HERMES_TERMINAL_USER] or [])
   block:
+    - name: "⏹️ End what still runs as '{{ HERMES_TERMINAL_USER }}'"
+      ansible.builtin.include_tasks: end.yml
+      vars:
+        hermes_terminal_ended_user: "{{ HERMES_TERMINAL_USER }}"
+
     - name: "🗑️ Remove the terminal account and its home"
       ansible.builtin.user:
         name: "{{ HERMES_TERMINAL_USER }}"

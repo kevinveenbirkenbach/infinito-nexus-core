@@ -420,7 +420,7 @@ def _include(target: str) -> dict:
     return next(
         task
         for task in load_yaml_any(str(ROLE / "tasks/utils/terminal.yml"))
-        if task["ansible.builtin.include_tasks"] == target
+        if task.get("ansible.builtin.include_tasks") == target
     )
 
 

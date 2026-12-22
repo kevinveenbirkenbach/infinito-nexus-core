@@ -22,12 +22,10 @@
   when: not (HERMES_SNAPSHOT_ENABLED | bool)
 
 - name: "🗑️ Remove the terminal accounts an earlier setting named"
-  ansible.builtin.user:
-    name: "{{ item }}"
-    state: absent
-    force: true
-    remove: true
+  ansible.builtin.include_tasks: terminal/former.yml
   loop: "{{ HERMES_TERMINAL_FORMER_USERS }}"
+  loop_control:
+    loop_var: hermes_terminal_former_user
 
 - name: "👤 Provide the terminal account '{{ HERMES_TERMINAL_USER }}'"
   ansible.builtin.include_tasks: terminal/account.yml
