@@ -6,7 +6,7 @@ const { resolveTimeout } = require("./timeouts");
 const PLAYER = "#game";
 const CANVAS = `${PLAYER} canvas`;
 const CONTROL_BAR = `${PLAYER} .ejs_menu_bar`;
-const FRAMES = 6;
+const MOVES = ["Enter", "ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown", "Enter", "ArrowLeft"];
 const PHONE = { width: 390, height: 844 };
 
 /**
@@ -102,11 +102,12 @@ exports.register = function (shared) {
       }
 
       await startGame(page, env.baseUrl, rom);
-      const frames = new Set();
-      for (let index = 0; index < FRAMES; index += 1) {
-        await page.keyboard.press("Enter", { delay: 100 });
+      const picture = async () => (await page.locator(CANVAS).screenshot()).toString("base64");
+      const frames = new Set([await picture()]);
+      for (const move of MOVES) {
+        await page.keyboard.press(move, { delay: 100 });
         await page.waitForTimeout(resolveTimeout(1_000));
-        frames.add((await page.locator(CANVAS).screenshot()).toString("base64"));
+        frames.add(await picture());
       }
       expect(frames.size, "the picture of the running game must move").toBeGreaterThan(1);
 

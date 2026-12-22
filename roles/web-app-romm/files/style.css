@@ -36,6 +36,10 @@ html.r-app .r-checkbox__glyph-icon {
   color: var(--design-surface-1);
 }
 
+html.r-app .r-auth {
+  --r-color-bg-elevated: var(--design-frame);
+}
+
 html.r-app .r-auth .r-login-form__forgot a {
   color: var(--design-on-frame);
 }

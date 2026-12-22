@@ -14,8 +14,8 @@ exports.register = function (shared) {
   test("design: the library follows the platform's colors", async ({ page }) => {
     skipUnlessServiceEnabled("design");
     await shared.signIn(page, shared.administrator);
-    await assertDesignTokens(page, "romm");
     await assertToken(page, "body", "background-color", "--design-surface-1", "library");
+    await assertDesignTokens(page, "romm");
     await assertReadable(page, [shared.ACCOUNT_MENU], "library");
   });
 

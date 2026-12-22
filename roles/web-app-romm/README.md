@@ -3,10 +3,10 @@
 ## Description
 
 [RomM](https://romm.app/) manages a library of retro games, shows them with pictures and plays them in the browser.
-This role deploys the official `rommapp/romm` image behind the reverse proxy of the platform, with sign-in through the platform.
 
 ## Overview
 
+This role deploys the official `rommapp/romm` image behind the reverse proxy of the platform, with sign-in through the platform.
 The operator names one folder that holds the games.
 RomM reads that folder, looks up a picture for every game and starts a game with one click, without anything to install.
 The same folder can feed a console menu on a projector, so no game is copied twice.
@@ -46,7 +46,9 @@ applications:
 
 RomM keeps its own saves in the volume `romm_saves`, because it stores them per account under encoded folder names that no console menu reads.
 Without a `root` the library is the named volume `romm_library`, which only an upload can fill.
+The deploy prints a warning when uploads are off as well, because nobody can fill that library.
 The volume backup covers `romm_library`, but not a folder on the host.
+In swarm mode a `root` keeps RomM on the stack host, because only that node holds the folder.
 
 ### Platform folders
 
@@ -81,11 +83,18 @@ The role mounts no firmware folder.
 | `editor` | the rights of a player, correct names and pictures, delete entries, and add or delete game files when uploads are on |
 | `administrator` | everything, including the scan by hand and the settings |
 
+When an editor deletes an entry, RomM also deletes the notes, the play status and the own pictures that every person added to that game.
+The save games stay.
+
 RomM creates no account at sign-in.
 The hook [files/python/rbac_sync.py](./files/python/rbac_sync.py) of [sys-ctl-mtn-rbac-sync](../sys-ctl-mtn-rbac-sync/) creates the account of every member of a role group, gives it the rights of the role and disables every other account.
 It runs at every deploy and on the timer of that role, so a new member waits for the next run.
 The email address identifies a person, so every member needs one that no other member uses.
 The hook reports a member without such an address and creates no account for that member.
+A member who changes the name in RomM and gets a new address before the next sign-in receives a second, empty account.
+
+While single sign-on is on, the proxy refuses the calls of RomM that create an account, invite somebody or reset a password.
+Covers, screenshots and manuals need a session as well, so an app that loads covers without signing in shows none.
 
 **Login methods:** `services.romm.login.method` declares `sso` and `native`.
 While `native` is off, RomM sends every visitor straight to the sign-in of the platform.
@@ -94,7 +103,8 @@ The hook also removes the password of every account except the local administrat
 **Break-glass path:** while single sign-on is on, the local administrator is the separate account `romm-breakglass`.
 It signs in at `/login?bypass_autologin=true` with its password when the sign-in of the platform is unavailable.
 While single sign-on is off, the local administrator is the platform administrator.
-[files/shell/start.sh](./files/shell/start.sh) creates the account before the web server listens.
+[files/shell/start.sh](./files/shell/start.sh) creates the account before the web server listens, and every run of the hook repairs it.
+The break-glass account keeps no access token.
 
 ## Picture services
 

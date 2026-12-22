@@ -57,7 +57,7 @@ async function submitPasswordForm(page, person) {
   await expect(page.locator(USERNAME)).toBeEditable({ timeout: resolveTimeout(30_000) });
   await page.locator(USERNAME).fill(person.username);
   await page.locator(PASSWORD).fill(person.password);
-  await page.locator("form button[type='submit']").click();
+  await page.locator("form", { has: page.locator("input[name='password']") }).locator("button[type='submit']").click();
 }
 
 /**

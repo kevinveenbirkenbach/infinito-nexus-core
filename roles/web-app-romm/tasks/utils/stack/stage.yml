@@ -18,6 +18,16 @@
           folder named roms. Mount the drive or create the folder.
         quiet: true
 
+- name: "⚠️ Say that nobody can ever fill this library"
+  ansible.builtin.debug:
+    msg: >-
+      services.romm.library.root is empty and services.romm.library.uploads is
+      false, so RomM starts with an empty library that nobody can fill. Name the
+      folder of the games or allow uploads.
+  when:
+    - ROMM_LIBRARY_ROOT | length == 0
+    - not (lookup('config', application_id, 'services.romm.library.uploads') | bool)
+
 - name: "📋 Stage the RomM configuration and the start scripts"
   ansible.builtin.include_tasks:
     file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
