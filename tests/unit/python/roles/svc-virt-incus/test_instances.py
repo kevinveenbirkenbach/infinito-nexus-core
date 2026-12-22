@@ -5,6 +5,7 @@ import unittest.mock
 from collections import Counter
 
 from ansible.errors import AnsibleFilterError
+from jinja2 import StrictUndefined
 
 from tests.utils.ansible_assert import assert_task
 from utils.cache.yaml import load_yaml_any
@@ -489,9 +490,24 @@ class TestInstanceBridgeFirewall(unittest.TestCase):
             self, ruleset(NFTABLES, [OPTED_IP], instances={"pi": _container()})
         )
 
+    def test_an_instance_that_left_the_inventory_stays_confined(self):
+        _check_bridge_filter(self, ruleset(NFTABLES, [OPTED_IP], instances={}))
+
+    def test_a_host_without_an_uplink_keeps_the_bridge_closed(self):
+        text = ruleset(NFTABLES, [OPTED_IP], uplink=StrictUndefined(name="interface"))
+        for iif, oif in ((NETWORK["name"], UPLINK), (UPLINK, NETWORK["name"])):
+            self.assertTrue(dropped(text, "forward", iif=iif, oif=oif), (iif, oif))
+
     def test_a_ruleset_blind_to_the_instances_fails_the_check(self):
+        blind = "".join(
+            line
+            for line in NFTABLES.splitlines(keepends=True)
+            if "INCUS_INSTANCE_NETWORK" not in line
+        )
         with self.assertRaises(AssertionError):
-            _check_bridge_filter(self, ruleset(NFTABLES, [OPTED_IP]))
+            _check_bridge_filter(
+                self, ruleset(blind, [OPTED_IP], instances={"pi": _container()})
+            )
 
 
 class TestSnapshotGrants(unittest.TestCase):
