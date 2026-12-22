@@ -3,3 +3,4 @@
   when:
     - run_once_svc_ctl_alm_telegram is not defined
     - lookup('service', 'svc-ctl-alm-telegram').required
+    - (TELEGRAM_BOT_TOKEN | trim != '') or (TELEGRAM_CHAT_ID | string | trim != '')

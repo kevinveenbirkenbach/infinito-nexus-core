@@ -12,6 +12,11 @@ Optimized for real-time alerts, this role is a key component of the overall `svc
 
 The primary purpose of this role is to provide a robust solution for automated Telegram notifications in a systemd environment. By integrating with Telegram’s Bot API and using customizable message templates, it delivers clear and timely alerts about service failures, thereby enhancing system observability and reliability.
 
+## Configuration
+
+Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in the inventory to receive the alerts.
+A host with neither value skips the role and keeps its other alarms; a host with only one of them is refused.
+
 ## Features
 
 - **Service Installation & Configuration:** Installs and configures necessary components (including the `curl` package).
