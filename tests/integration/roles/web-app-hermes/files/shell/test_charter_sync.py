@@ -32,7 +32,7 @@ class TestCharterSync(unittest.TestCase):
         self.upstream = root / "upstream"
         self.home = root / "home"
         self.home.mkdir()
-        self.clone = self.home / "charter"
+        self.clone = root / "charter" / "clone"
         self.env = {**os.environ, **GIT_ENV}
         self._git("init", "--quiet", "--initial-branch", BRANCH, str(self.upstream))
         self.publish(CHARTER)
@@ -94,6 +94,15 @@ class TestCharterSync(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual("persona v2\n", self.placed("SOUL.md"))
         self.assertEqual("consent\n", self.placed("CONSENT.md"))
+
+    def test_a_link_in_hermes_home_is_replaced_and_not_written_through(self):
+        foreign = self.home.parent / "foreign"
+        foreign.write_text("untouched\n", encoding="utf-8")
+        (self.home / "SOUL.md").symlink_to(foreign)
+        result = self.start()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("untouched\n", self.placed("../foreign"))
+        self.assertEqual(CHARTER["SOUL.md"], self.placed("SOUL.md"))
 
     def test_an_unreachable_repository_keeps_the_last_good_charter_loudly(self):
         self.start()
