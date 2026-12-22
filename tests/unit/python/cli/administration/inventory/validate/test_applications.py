@@ -188,6 +188,44 @@ class TestCompareApplicationKeys(unittest.TestCase):
         self.assertTrue(any(err.endswith("app1: custom") for err in result))
 
 
+SHIPPED_MODEL = {"kind": "remote", "provider": "anthropic", "model": "a", "alias": "b"}
+
+
+class TestModelOverrides(unittest.TestCase):
+    def _errors(self, models: object) -> list[str]:
+        return _compare(
+            {"svc-ai-demo": {"models": models}},
+            {"svc-ai-demo": {"models": {"shipped": SHIPPED_MODEL}}},
+        )
+
+    def test_an_inventory_may_add_change_and_drop_a_model(self):
+        own = {"kind": "remote", "purpose": "chat", "provider": "openrouter"}
+        for models in (
+            {"own": {**own, "alias": "x", "traits": {"local": False}}},
+            {"shipped": {"context": 200000}},
+            {"shipped": None},
+        ):
+            with self.subTest(models=models):
+                self.assertEqual([], self._errors(models))
+
+    def test_what_the_schema_does_not_know_is_refused(self):
+        for name, models in {
+            "misspelt field": {"shipped": {"contxt": 200000}},
+            "misspelt nested field": {"shipped": {"serve": {"fil": "x"}}},
+            "new model without a kind": {"own": {"alias": "x"}},
+            "field of another kind": {"shipped": {"digest": "x"}},
+            "no mapping": {"shipped": "x"},
+            "a list": [{"alias": "x"}],
+        }.items():
+            with self.subTest(name=name):
+                self.assertEqual(1, len(self._errors(models)))
+
+    def test_a_role_without_models_takes_none(self):
+        self.assertTrue(
+            _compare({"web-app-demo": {"models": {"own": {}}}}, {"web-app-demo": {}})
+        )
+
+
 class TestModeSwitchOverrides(unittest.TestCase):
     def _errors(self, services: dict) -> list[str]:
         apps = {"sys-svc-sshd": {"services": services}}

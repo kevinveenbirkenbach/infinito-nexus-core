@@ -234,6 +234,43 @@ def entry_problems(key: object, entry: object) -> list[str]:
     return found
 
 
+def override_problems(key: object, entry: object, declared: object) -> list[str]:
+    """
+    Args:
+        key: the key an inventory sets below ``models``.
+        entry: its value: a mapping merges into the declared entry or adds a
+            model, None drops the model.
+        declared: the entry the role ships under that key, None for a new one.
+
+    Returns:
+        Every key of the entry the manifest schema does not know; the values
+        are the consumer's to check. Empty for a template, which only the
+        deploy resolves.
+    """
+    if not isinstance(entry, dict):
+        known = entry is None or "{{" in str(entry)
+        return (
+            []
+            if known
+            else [f"the entry is a {type(entry).__name__}, not a mapping or null"]
+        )
+    shipped = declared if isinstance(declared, dict) else {}
+    kind = entry.get("kind", shipped.get("kind"))
+    if not KEY.fullmatch(str(key)):
+        return [f"key {key!r} does not match {KEY.pattern}"]
+    if kind not in KINDS:
+        return [f"kind {kind!r} is not one of {', '.join(KINDS)}"]
+    found = _unknown("", entry, (*COMMON_KEYS, *OPTIONAL_KEYS, *KIND_KEYS[kind]))
+    for name, allowed in (
+        ("requires", REQUIRES_KEYS),
+        ("rank", PURPOSES),
+        ("serve", SERVE_KEYS),
+    ):
+        if isinstance(entry.get(name), dict):
+            found.extend(_unknown(f"{name}: ", entry[name], allowed))
+    return found
+
+
 def read(role_dir: Path) -> object:
     """
     Args:

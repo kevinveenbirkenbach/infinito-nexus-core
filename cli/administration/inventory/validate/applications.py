@@ -11,6 +11,7 @@ from utils.access.classes import CLASS_NAME
 from utils.access.routes import ROUTES_KEY, override_keys
 from utils.cache.applications import get_application_defaults, get_variants
 from utils.manager.credential_key import OVERRIDE_SECTION, SECRETS_KEY
+from utils.models.schema import override_problems
 from utils.roles.applications.services.opt_out import PER_APP_SERVICE_KEYS
 from utils.roles.custom import CUSTOM_KEY, SOURCE_KEY, is_custom
 from utils.roles.entity.name import entity_name
@@ -21,6 +22,8 @@ from .open_subtrees import open_subtree_paths
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
+
+MODELS_KEY = "models"
 
 
 @dataclass(frozen=True)
@@ -92,6 +95,31 @@ def _route_errors(app_id: str, conf, defaults, source: str) -> list[str]:
     return errs
 
 
+def _model_errors(
+    app_id: str, models, source: str, contract: RoleContract
+) -> list[str]:
+    """
+    Args:
+        app_id: the application id.
+        models: the ``models`` block the inventory sets for it.
+        source: the file the block came from, for the messages.
+        contract: the keys the roles allow.
+    """
+    if not isinstance(models, dict):
+        return [f"{source}: {app_id}: {MODELS_KEY} is not a mapping"]
+    declared: dict = {}
+    for overlay in (
+        *contract.variants.get(app_id, []),
+        contract.defaults[app_id],
+    ):
+        declared.update(overlay.get(MODELS_KEY) or {})
+    return [
+        f"{source}: {app_id}: {MODELS_KEY}.{key}: {problem}"
+        for key, entry in models.items()
+        for problem in override_problems(key, entry, declared.get(key))
+    ]
+
+
 def _mode_switch_keys(app_id: str) -> set[str]:
     entity = entity_name(app_id)
     keys: set[str] = set()
@@ -129,9 +157,10 @@ def compare_application_keys(
         contract: the keys the roles allow.
 
     Returns:
-        One line per unknown application and per key that no default,
-        overlay, mode switch, control-service opt-out, custom-role
-        declaration or open path allows.
+        One line per unknown application, per key below ``models`` the model
+        schema does not know, and per other key that no default, overlay,
+        mode switch, control-service opt-out, custom-role declaration or open
+        path allows.
     """
     errs: list[str] = []
     for app_id, conf in applications.items():
@@ -141,9 +170,14 @@ def compare_application_keys(
         legal_keys = _legal_keys(app_id, contract)
         opened = tuple(f"{path}." for path in contract.open_paths.get(app_id, ()))
         if isinstance(conf, dict) and ROUTES_KEY in conf:
-            errs.extend(
-                _route_errors(app_id, conf, contract.defaults[app_id], source)
-            )
+            errs.extend(_route_errors(app_id, conf, contract.defaults[app_id], source))
+        models_checked = (
+            isinstance(conf, dict)
+            and MODELS_KEY in conf
+            and MODELS_KEY in contract.defaults[app_id]
+        )
+        if models_checked:
+            errs.extend(_model_errors(app_id, conf[MODELS_KEY], source, contract))
         errs.extend(
             f"{source}: Missing default for {app_id}: {key}"
             for key in recursive_keys(conf)
@@ -151,6 +185,7 @@ def compare_application_keys(
                 key == SECRETS_KEY
                 or key.startswith(OVERRIDE_SECTION)
                 or key.split(".", 1)[0] == ROUTES_KEY
+                or (models_checked and key.split(".", 1)[0] == MODELS_KEY)
                 or _declares_custom_role(app_id, key, contract.pulled)
                 or key in legal_keys
                 or key.startswith(opened)
