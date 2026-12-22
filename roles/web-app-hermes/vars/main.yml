@@ -40,6 +40,9 @@ HERMES_TERMINAL_HOME: "{{ [ '/home', HERMES_TERMINAL_USER ] | path_join }}"
 HERMES_TERMINAL_SUDOERS: "{{ [ '/etc/sudoers.d', HERMES_TERMINAL_USER ] | path_join }}"
 HERMES_TERMINAL_SUDO_LOG_TMPFILES: "{{ [ '/etc/tmpfiles.d', application_id ~ '-sudo-io.conf' ] | path_join }}"
 HERMES_TERMINAL_COMMENT: "Hermes terminal of {{ application_id }}"
+HERMES_TERMINAL_FORMER_USERS: >-
+  {{ ansible_facts.getent_passwd | dict2items | selectattr('value.3', 'equalto', HERMES_TERMINAL_COMMENT)
+     | map(attribute='key') | reject('equalto', HERMES_TERMINAL_USER) | list }}
 HERMES_TERMINAL_KEY_PATH_HOST: "{{ lookup('volume', application_id, 'hermes_terminal_key').source }}"
 HERMES_TERMINAL_PRIVATE_KEY: "{{ lookup('config', application_id, 'secrets.credentials.terminal_ssh_key') }}"
 HERMES_TERMINAL_AUTHORIZED_KEY: "{{ HERMES_TERMINAL_PRIVATE_KEY | ssh_public_key }} {{ HERMES_TERMINAL_USER }}@{{ application_id }}"

@@ -3,6 +3,16 @@
   ansible.builtin.include_tasks: terminal/revoke.yml
   when: HERMES_TERMINAL_MODE != 'root'
 
+- name: "🔍 List the accounts of {{ inventory_hostname }}"
+  ansible.builtin.getent:
+    database: passwd
+
+- name: "🗑️ Revoke the root rights of the terminal accounts an earlier setting named"
+  ansible.builtin.file:
+    path: "{{ [HERMES_TERMINAL_SUDOERS | dirname, item] | path_join }}"
+    state: absent
+  loop: "{{ HERMES_TERMINAL_FORMER_USERS }}"
+
 - name: "📸 Snapshot {{ inventory_hostname }} now and daily"
   ansible.builtin.include_tasks: terminal/snapshot.yml
   when: HERMES_SNAPSHOT_ENABLED | bool
@@ -10,6 +20,14 @@
 - name: "🗑️ Retire the self-snapshot the settings no longer ask for"
   ansible.builtin.include_tasks: terminal/retire.yml
   when: not (HERMES_SNAPSHOT_ENABLED | bool)
+
+- name: "🗑️ Remove the terminal accounts an earlier setting named"
+  ansible.builtin.user:
+    name: "{{ item }}"
+    state: absent
+    force: true
+    remove: true
+  loop: "{{ HERMES_TERMINAL_FORMER_USERS }}"
 
 - name: "👤 Provide the terminal account '{{ HERMES_TERMINAL_USER }}'"
   ansible.builtin.include_tasks: terminal/account.yml

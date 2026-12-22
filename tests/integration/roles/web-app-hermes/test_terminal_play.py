@@ -10,11 +10,15 @@ import unittest
 from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT
-from utils.cache.yaml import dump_yaml
+from utils.cache.yaml import dump_yaml, load_yaml_any
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
-TERMINAL = PROJECT_ROOT / "roles/web-app-hermes/tasks/utils/terminal.yml"
-USER = "hermes"
+ROLE = PROJECT_ROOT / "roles/web-app-hermes"
+USER = "hermes-fixture"
+FORMER_USER = "hermes-fixture-former"
+FOREIGN_USER = "hermes-fixture-foreign"
 COMMENT = "Hermes terminal of web-app-hermes"
+PASSWD = {FORMER_USER: COMMENT, FOREIGN_USER: "Someone else"}
 
 
 @unittest.skipUnless(shutil.which("ansible-playbook"), "ansible-playbook is required")
@@ -24,6 +28,17 @@ class TestTerminalPlay(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.work, ignore_errors=True)
         self.sudoers = self.work / "sudoers.d"
         self.sudoers.mkdir()
+        self.bin = self.work / "bin"
+        self.bin.mkdir()
+        self._stub(
+            "getent",
+            "cat <<'ROWS'\n"
+            + "".join(
+                f"{user}:x:{uid}:{uid}:{comment}:/home/{user}:/bin/bash\n"
+                for uid, (user, comment) in enumerate(PASSWD.items(), start=61001)
+            )
+            + "ROWS\n",
+        )
         self.playbook = self.work / "playbook.yml"
         dump_yaml(
             self.playbook,
@@ -32,10 +47,21 @@ class TestTerminalPlay(unittest.TestCase):
                     "hosts": "localhost",
                     "connection": "local",
                     "gather_facts": False,
-                    "tasks": [{"ansible.builtin.include_tasks": str(TERMINAL)}],
+                    "tasks": [
+                        {
+                            "ansible.builtin.include_tasks": str(
+                                ROLE / "tasks/utils/terminal.yml"
+                            )
+                        }
+                    ],
                 }
             ],
         )
+
+    def _stub(self, name: str, body: str) -> None:
+        stub = self.bin / name
+        stub.write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
+        stub.chmod(0o755)
 
     def _grant(self, user: str) -> Path:
         """
@@ -48,11 +74,17 @@ class TestTerminalPlay(unittest.TestCase):
 
     def _play(self, mode: str, **variables: object) -> subprocess.CompletedProcess:
         values = {
+            **{
+                name: value
+                for name, value in load_yaml_any(
+                    str(ROLE / ROLE_FILE_VARS_MAIN)
+                ).items()
+                if name.startswith("HERMES_TERMINAL_")
+            },
             "ansible_python_interpreter": sys.executable,
             "application_id": "web-app-hermes",
             "DIR_SYSTEM_SERVICE": str(self.work),
             "HERMES_TERMINAL_MODE": mode,
-            "HERMES_TERMINAL_ENABLED": mode != "sandbox",
             "HERMES_TERMINAL_USER": USER,
             "HERMES_TERMINAL_COMMENT": COMMENT,
             "HERMES_TERMINAL_SUDOERS": str(self.sudoers / USER),
@@ -73,6 +105,7 @@ class TestTerminalPlay(unittest.TestCase):
             cwd=PROJECT_ROOT,
             env={
                 **os.environ,
+                "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
                 "ANSIBLE_CONFIG": str(PROJECT_ROOT / "ansible.cfg"),
                 "ANSIBLE_LOCAL_TEMP": str(self.work / "ansible-local"),
                 "ANSIBLE_REMOTE_TEMP": str(self.work / "ansible-remote"),
@@ -84,10 +117,16 @@ class TestTerminalPlay(unittest.TestCase):
         )
 
     def test_a_failing_snapshot_does_not_keep_the_root_rights(self) -> None:
-        granted = self._grant(USER)
+        granted = [self._grant(user) for user in (USER, FORMER_USER)]
         result = self._play("user", HERMES_SNAPSHOT_ENABLED=True)
         self.assertIn("holds no client certificate", " ".join(result.stdout.split()))
-        self.assertFalse(granted.exists())
+        self.assertEqual([], [path.name for path in granted if path.exists()])
+
+    def test_a_renamed_account_loses_its_root_rights_in_root_mode(self) -> None:
+        former, foreign = self._grant(FORMER_USER), self._grant(FOREIGN_USER)
+        self._play("root", HERMES_SNAPSHOT_ENABLED=True)
+        self.assertFalse(former.exists())
+        self.assertTrue(foreign.exists())
 
 
 if __name__ == "__main__":
