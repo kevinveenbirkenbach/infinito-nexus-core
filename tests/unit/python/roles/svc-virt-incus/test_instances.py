@@ -598,6 +598,36 @@ def _check_reconcile(case: unittest.TestCase, wanted) -> None:
     case.assertEqual(wanted(body, config, devices), body)
 
 
+def _role_tasks(name: str) -> list[dict]:
+    return load_yaml_any(str(ROLE / "tasks" / name), default_if_missing=[])
+
+
+def _reported(declared: dict, held: list[dict]) -> list[str]:
+    scope = {"INCUS_INSTANCES": declared, "svc_virt_incus_home_instances": held}
+    apply = next(
+        task
+        for task in _role_tasks("converge.yml")
+        if task.get("ansible.builtin.include_tasks") == "instances.yml"
+    )
+    if not evaluate(str(apply.get("when", True)), scope):
+        return []
+    report = next(
+        task for task in _role_tasks("instances.yml") if "ansible.builtin.debug" in task
+    )
+    return [entry["name"] for entry in evaluate(report["loop"], scope)]
+
+
+class TestLeftInstances(unittest.TestCase):
+    def test_every_instance_that_left_the_inventory_is_reported(self):
+        held = [{"name": name, "project": f"home-{name}"} for name in ("pi", "cam")]
+        for declared, expected in (
+            ({"pi": _container(), "cam": _container(ipv4=OTHER_IP)}, []),
+            ({"pi": _container()}, ["cam"]),
+            ({}, ["pi", "cam"]),
+        ):
+            self.assertEqual(_reported(declared, held), expected, list(declared))
+
+
 class TestInstanceReconcile(unittest.TestCase):
     def test_out_of_band_keys_and_profile_devices_are_dropped(self):
         _check_reconcile(self, INSTANCE_FILTERS.incus_instance_wanted)
