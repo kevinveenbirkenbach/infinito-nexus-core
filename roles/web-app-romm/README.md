@@ -78,7 +78,7 @@ The role mounts no firmware folder.
 | Role | Rights in RomM |
 | --- | --- |
 | `player` | see the library, play, keep own saves |
-| `editor` | the rights of a player, and correct names and pictures and add games when uploads are on |
+| `editor` | the rights of a player, correct names and pictures, delete entries, and add or delete game files when uploads are on |
 | `administrator` | everything, including the scan by hand and the settings |
 
 RomM creates no account at sign-in.
