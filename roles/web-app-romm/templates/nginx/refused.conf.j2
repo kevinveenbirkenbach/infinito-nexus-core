@@ -7,7 +7,7 @@
 {% endfor %}
 {% set _ = _texts.update({_code: _entry}) %}
 {% endfor %}
-{% set _back = lookup('landing_url', 'web-app-dashboard') if 'web-app-dashboard' in group_names else '/' %}
+{% set _back = lookup('landing_url', 'web-app-dashboard') if 'web-app-dashboard' in group_names else '/login?bypass_autologin=true' %}
 location @romm_refused {
   content_by_lua_block {
     local texts = require("cjson").decode([==[{{ _texts | to_json }}]==])

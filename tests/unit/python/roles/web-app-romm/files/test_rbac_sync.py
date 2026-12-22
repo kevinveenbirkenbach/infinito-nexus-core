@@ -43,9 +43,11 @@ def account(user_id, username, **fields):
 
 
 class FakeRomm:
-    def __init__(self, stored, tokens=None):
+    def __init__(self, stored, tokens=None, late_tokens=()):
         self.stored = stored
-        self.client_tokens = tokens or {}
+        self.late_tokens = list(late_tokens)
+        self.client_tokens = {user.id: [] for user in stored} | (tokens or {})
+        self.overrides_cleared = []
         self.updates = {}
         self.revoked = []
         self.created = []
@@ -53,6 +55,7 @@ class FakeRomm:
             auth=self,
             users=self,
             tokens=self,
+            permissions=self,
             user_model=lambda **fields: fields,
             roles=types.SimpleNamespace(ADMIN="admin", USER="user"),
             editor_group=EDITOR_GROUP,
@@ -67,6 +70,7 @@ class FakeRomm:
         self.created.append(fields)
 
     async def apply_user_update(self, user_id, data, revoke_sessions_for):
+        self.client_tokens[user_id] += self.late_tokens
         self.updates[user_id] = data
         self.revoked.append(revoke_sessions_for)
 
@@ -77,6 +81,9 @@ class FakeRomm:
         for tokens in self.client_tokens.values():
             if token_id in tokens:
                 tokens.remove(token_id)
+
+    def replace_user_overrides(self, user_id, overrides):
+        self.overrides_cleared.append((user_id, overrides))
 
 
 class RommRbacSyncTests(unittest.TestCase):
@@ -114,7 +121,11 @@ class RommRbacSyncTests(unittest.TestCase):
         self.assertEqual(lines[0], "CHANGED ada created")
 
     def test_an_account_without_a_role_group_is_disabled_and_loses_its_rights(self):
-        romm = FakeRomm([account(1, "mallory", role="admin", has_password=True)])
+        romm = FakeRomm(
+            [account(1, "mallory", role="admin", has_password=True)],
+            tokens={1: [11]},
+            late_tokens=[12],
+        )
         self.sync(romm)
 
         self.assertEqual(
@@ -122,6 +133,16 @@ class RommRbacSyncTests(unittest.TestCase):
             {1: {"enabled": False, "role": "user", "hashed_password": PLACEHOLDER}},
         )
         self.assertEqual(romm.revoked, ["mallory"])
+        self.assertEqual(romm.client_tokens, {1: []})
+        self.assertEqual(romm.overrides_cleared, [(1, [])])
+
+    def test_a_password_set_in_romm_goes_together_with_the_tokens_made_with_it(self):
+        romm = FakeRomm([account(1, "pia", has_password=True)], tokens={1: [11]})
+        self.sync(romm, player=[person("pia")])
+
+        self.assertEqual(romm.updates, {1: {"hashed_password": PLACEHOLDER}})
+        self.assertEqual(romm.client_tokens, {1: []})
+        self.assertEqual(romm.overrides_cleared, [])
 
     def test_the_local_administrator_is_untouched_and_its_name_is_never_given_away(
         self,
@@ -173,12 +194,16 @@ class RommRbacSyncTests(unittest.TestCase):
                 2: {"permission_group_id": None},
             },
         )
+        self.assertEqual(romm.overrides_cleared, [(1, []), (2, [])])
 
     def test_a_converged_member_with_an_address_in_other_case_is_unchanged(self):
-        romm = FakeRomm([account(1, "pia", email="Pia@Example.org")])
+        romm = FakeRomm(
+            [account(1, "pia", email="Pia@Example.org")], tokens={1: [11]}
+        )
 
         self.assertEqual(self.sync(romm, player=[person("pia")]), ([], []))
         self.assertEqual(romm.updates, {})
+        self.assertEqual(romm.client_tokens, {1: [11]})
 
     def test_members_without_a_distinct_address_get_no_account(self):
         romm = FakeRomm([account(1, "pia", email="family@example.org")])

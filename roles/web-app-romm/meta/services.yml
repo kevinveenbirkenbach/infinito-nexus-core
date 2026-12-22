@@ -1,5 +1,6 @@
 ---
 # nocheck: garbage-collector-required  RomM's own scheduled tasks prune uploads, zip caches and snapshots
+# nocheck: seaweedfs-required  RomM keeps games, pictures and saves in plain folders and offers no object-store backend
 sso:
   bond: 1
   enabled: "{{ 'web-app-keycloak' in group_names }}"
@@ -25,7 +26,7 @@ email:
   shared: "{{ 'web-app-email' in group_names }}"
 # nocheck: shared
 # nocheck: dynamic-flag
-# nocheck: playwright-service-flag — session store and job queue, covered by the scan in the role-local spec
+# nocheck: playwright-service-flag  session store and job queue, covered by the scan in the role-local spec
 redis:
   bond: 1
   backup:
@@ -36,12 +37,12 @@ redis:
   mem_reservation: 0.1g
   mem_limit: 0.2g
   pids_limit: 512
-# nocheck: playwright-service-flag — DB engine, covered by role-local integration tests
+# nocheck: playwright-service-flag  DB engine, covered by the scan in the role-local spec
 mariadb:
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: "{{ 'svc-db-mariadb' in group_names }}"
-# nocheck: playwright-service-flag — self-provider
+# nocheck: playwright-service-flag  self-provider
 romm:
   # nocheck: single-replica  the image runs the folder watcher, the cron and the scan worker beside the web server, so a second replica would scan everything twice
   replicas: 1
@@ -51,6 +52,7 @@ romm:
     swarm:
       enabled: true
   bond: 1
+  stack_host: "{{ lookup('config', 'web-app-romm', 'services.romm.library.root') | length > 0 }}"
   shared: true
   enabled: true # nocheck: dynamic-flag
   image: rommapp/romm
@@ -73,7 +75,7 @@ romm:
       http: 8080
   run_after:
     - web-app-keycloak
-  lifecycle: beta
+  lifecycle: alpha
   library:
     root: ""
     uploads: false
@@ -83,7 +85,7 @@ romm:
         enabled: "{{ lookup('login_method', 'web-app-romm', 'sso') }}"
       native:
         enabled: "{{ lookup('login_method', 'web-app-romm', 'native') }}"
-# nocheck: playwright-service-flag — verified by web-svc-design provider spec
+# nocheck: playwright-service-flag  verified by web-svc-design provider spec
 design:
   bond: 1
   enabled: "{{ 'web-svc-design' in group_names }}"
@@ -95,7 +97,7 @@ prometheus:
   shared: "{{ 'web-app-prometheus' in group_names }}"
 
 # nocheck: playwright-service-flag
-# nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
+# nocheck: variants-coverage  sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
 tor:
   bond: 0.5
   enabled: "{{ 'svc-net-tor' in group_names }}"

@@ -2,7 +2,8 @@
 
 A member of a role group gets an account, anyone else's account is disabled.
 The email address identifies a person, because RomM lets everybody choose
-their own username.
+their own username. An account that changes loses its sessions and its access
+tokens, and one whose role changes also loses the rights set for it alone.
 
 Environment:
     RBAC_MEMBERS: JSON ``{role: [{username, email, name}]}`` of the roles
@@ -122,12 +123,13 @@ async def converge(app, accounts, protected):
         changes = changes_of(app, user, email, accounts.get(email))
         if not changes:
             continue
-        if "email" in changes:
-            for token in app.tokens.get_token_ids_by_users([user.id]):
-                app.tokens.delete_token(token)
+        if changes.keys() & {"enabled", "role", "permission_group_id"}:
+            app.permissions.replace_user_overrides(user.id, [])
         await app.auth.apply_user_update(
             user.id, changes, revoke_sessions_for=user.username
         )
+        for token in app.tokens.get_token_ids_by_users([user.id]):
+            app.tokens.delete_token(token)
         lines.append(f"CHANGED {user.username} {' '.join(sorted(changes))}")
 
     taken = protected | {user.username.lower() for user in everyone}
@@ -163,7 +165,7 @@ def main(environ):
     Args:
         environ: the process environment.
     """
-    from handler.auth import auth_handler
+    from handler.auth.base_handler import auth_handler
     from handler.database import (
         db_client_token_handler,
         db_permission_handler,
@@ -177,6 +179,7 @@ def main(environ):
         auth=auth_handler,
         users=db_user_handler,
         tokens=db_client_token_handler,
+        permissions=db_permission_handler,
         user_model=User,
         roles=Role,
         editor_group=db_permission_handler.get_system_group(SystemGroupKey.EDITOR).id,

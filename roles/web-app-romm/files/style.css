@@ -8,7 +8,6 @@ html.r-app {
   --r-color-tooltip-bg: var(--design-surface-3);
   --r-color-tooltip-border: var(--design-border);
   --r-color-toast-bg: var(--design-surface-3);
-  --r-color-auth-glass: rgba(var(--design-surface-2-rgb), 0.92);
   --r-color-cover-placeholder: var(--design-surface-2);
   --r-color-cover-placeholder-bright: var(--design-surface-3);
   --r-color-fg: var(--design-text);
@@ -30,4 +29,13 @@ html.r-app {
   --r-color-brand-primary-pressed: var(--design-primary-active);
   --r-color-brand-primary-solid: var(--design-primary);
   --r-color-brand-on-primary: var(--design-on-primary);
+}
+
+html.r-app .r-checkbox__icon,
+html.r-app .r-checkbox__glyph-icon {
+  color: var(--design-surface-1);
+}
+
+html.r-app .r-auth .r-login-form__forgot a {
+  color: var(--design-on-frame);
 }
