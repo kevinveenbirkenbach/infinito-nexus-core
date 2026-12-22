@@ -12,6 +12,7 @@ from ansible.plugins.filter.core import (
     extract,
     list_of_dict_key_value_elements_to_dict,
 )
+from ansible.plugins.test.core import changed
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from plugins.filter import api_listener
@@ -90,6 +91,7 @@ def environment() -> Environment:
     env.filters["from_json"] = json.loads
     env.filters["extract"] = extract
     env.filters["zip"] = zip
+    env.tests["changed"] = changed
     return env
 
 

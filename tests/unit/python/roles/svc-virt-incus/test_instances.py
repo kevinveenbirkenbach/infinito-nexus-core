@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import unittest
 import unittest.mock
 from collections import Counter
@@ -626,6 +627,30 @@ class TestLeftInstances(unittest.TestCase):
             ({}, ["pi", "cam"]),
         ):
             self.assertEqual(_reported(declared, held), expected, list(declared))
+
+
+class TestInstanceStart(unittest.TestCase):
+    def test_only_an_instance_that_never_ran_is_started(self):
+        start = next(
+            task
+            for task in _role_tasks("instances/apply.yml")
+            if "start" in str(task.get("ansible.builtin.command", {}).get("argv"))
+        )
+        for created, volatile, starts in (
+            (True, {}, True),
+            (False, {"volatile.uuid": "1"}, True),
+            (False, {"volatile.last_state.power": "STOPPED"}, False),
+            (False, {"volatile.last_state.power": "RUNNING"}, False),
+        ):
+            scope = {
+                "svc_virt_incus_home_created": {"changed": created},
+                "svc_virt_incus_home_current": {
+                    "stdout": json.dumps({"config": volatile})
+                },
+            }
+            self.assertEqual(
+                bool(evaluate(start["when"], scope)), starts, (created, volatile)
+            )
 
 
 class TestInstanceReconcile(unittest.TestCase):
