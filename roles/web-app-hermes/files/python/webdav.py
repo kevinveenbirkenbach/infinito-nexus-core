@@ -15,6 +15,16 @@ class VaultError(Exception):
     pass
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Exception: urllib sends Authorization along to the target of a redirect, another host included."""
+
+    def redirect_request(self, *_: object) -> None:
+        return None
+
+
+OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 class WebDav:
     def __init__(self, url: str, folders: list, user: str, password: str) -> None:
         self.url = url
@@ -34,7 +44,7 @@ class WebDav:
         for name, value in (headers or {}).items():
             request.add_header(name, value)
         try:
-            with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310 - the URL is the configured Nextcloud endpoint, never agent input
+            with OPENER.open(request, timeout=60) as response:
                 return response.status, dict(response.headers), response.read()
         except urllib.error.HTTPError as error:
             return error.code, dict(error.headers or {}), b""
