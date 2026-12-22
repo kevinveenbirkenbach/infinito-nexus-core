@@ -25,8 +25,11 @@ TASKS = ROLE / "tasks" / CORE
 SNAPSHOT = ROLE / "tasks" / "snapshot.yml"
 APPLY = ("snapshot.yml", "instances.yml")
 DISK_ONLY_GUARD = assert_task(
-    TASKS, "🛑 Refuse snapshot certificates on an Incus without disk-only restore"
+    TASKS, "🛑 Refuse snapshot certificates on an Incus that cannot confine them"
 )
+EXTENSIONS = [
+    render(extension, VARS) for extension in VARS["INCUS_SNAPSHOT_EXTENSIONS"]
+]
 FOREIGN = assert_task(
     SNAPSHOT, "🛑 Refuse to replace an authorization the role did not write"
 )
@@ -151,11 +154,14 @@ def _pause_file(task: dict, state: str) -> bool:
     )
 
 
-def _check_disk_only(case: unittest.TestCase, task: dict) -> None:
-    extension = VARS["INCUS_SNAPSHOT_DISK_ONLY"]
+def _check_extensions(case: unittest.TestCase, task: dict) -> None:
+    lacking_one = [
+        (True, [known for known in EXTENSIONS if known != lacking], False)
+        for lacking in EXTENSIONS
+    ]
     for opted, extensions, admitted in (
-        (True, [extension, "projects"], True),
-        (True, ["projects"], False),
+        (True, [*EXTENSIONS, "projects"], True),
+        *lacking_one,
         (True, [], False),
         (False, None, True),
     ):
@@ -166,7 +172,7 @@ def _check_disk_only(case: unittest.TestCase, task: dict) -> None:
         )
         scope = {
             "INCUS_SNAPSHOT_INSTANCES": ["pi"] if opted else [],
-            "INCUS_SNAPSHOT_DISK_ONLY": extension,
+            "INCUS_SNAPSHOT_EXTENSIONS": EXTENSIONS,
             "svc_virt_incus_extensions": read,
         }
         case.assertEqual(holds(task, scope), admitted, (opted, extensions))
@@ -358,14 +364,25 @@ class TestHelperPause(unittest.TestCase):
 
 class TestDiskOnlyRestore(unittest.TestCase):
     def test_an_opt_in_needs_disk_only_restore(self):
-        _check_disk_only(self, DISK_ONLY_GUARD)
+        self.assertIn(VARS["INCUS_SNAPSHOT_DISK_ONLY"], EXTENSIONS)
+        _check_extensions(self, DISK_ONLY_GUARD)
 
     def test_a_check_blind_to_the_extension_fails(self):
         blind = {
             "ansible.builtin.assert": {"that": ["INCUS_SNAPSHOT_INSTANCES is defined"]}
         }
         with self.assertRaises(AssertionError):
-            _check_disk_only(self, blind)
+            _check_extensions(self, blind)
+
+    def test_a_check_of_the_disk_only_restore_alone_fails(self):
+        condition = (
+            "INCUS_SNAPSHOT_INSTANCES | length == 0 or"
+            f" '{VARS['INCUS_SNAPSHOT_DISK_ONLY']}' in"
+            " (svc_virt_incus_extensions.stdout | from_json).api_extensions"
+        )
+        alone = {"ansible.builtin.assert": {"that": [condition]}}
+        with self.assertRaises(AssertionError):
+            _check_extensions(self, alone)
 
 
 class TestScriptletOwnership(unittest.TestCase):

@@ -91,6 +91,9 @@ def environment() -> Environment:
     env.filters["from_json"] = json.loads
     env.filters["extract"] = extract
     env.filters["zip"] = zip
+    env.filters["difference"] = lambda left, right: [
+        item for item in left if item not in right
+    ]
     env.tests["changed"] = changed
     return env
 

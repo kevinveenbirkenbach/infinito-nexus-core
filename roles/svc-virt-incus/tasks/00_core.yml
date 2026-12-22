@@ -271,19 +271,22 @@
   become: true
   when: INCUS_SNAPSHOT_INSTANCES | length > 0
 
-- name: "🛑 Refuse snapshot certificates on an Incus without disk-only restore"
+- name: "🛑 Refuse snapshot certificates on an Incus that cannot confine them"
   ansible.builtin.assert:
     that:
       - >-
         (INCUS_SNAPSHOT_INSTANCES | length == 0)
-        or (INCUS_SNAPSHOT_DISK_ONLY in ((svc_virt_incus_extensions.stdout | from_json).api_extensions))
+        or (INCUS_SNAPSHOT_EXTENSIONS
+            | difference((svc_virt_incus_extensions.stdout | from_json).api_extensions) | length == 0)
     fail_msg: >-
       {{ INCUS_SNAPSHOT_INSTANCES | join(', ') }} opt in to snapshot_certificate,
-      and the host helper restores a snapshot's disk only, so a revoked device
-      never comes back. The Incus daemon on {{ inventory_hostname }} lacks the
-      API extension {{ INCUS_SNAPSHOT_DISK_ONLY }}, shipped with Incus 6.22 and
-      the LTS 6.0.6. Install such an Incus (Debian 13 ships 6.0.4), or drop
-      snapshot_certificate.
+      which needs a disk-only restore and an authorization scriptlet that judges
+      each request of a restricted certificate. The Incus daemon on
+      {{ inventory_hostname }} lacks the API extensions
+      {{ INCUS_SNAPSHOT_EXTENSIONS
+         | difference((svc_virt_incus_extensions.stdout | from_json).api_extensions) | join(', ') }};
+      Incus 7.6 is the first release with all of them, and the LTS 6.0 has not.
+      Install such an Incus, or drop snapshot_certificate.
     quiet: true
 
 - name: "🔍 Look for the timer of the host helper"
