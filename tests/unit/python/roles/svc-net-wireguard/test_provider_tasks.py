@@ -432,13 +432,42 @@ class TestRoleScopeGateway(unittest.TestCase):
 
     def test_a_role_scope_needs_an_engine_with_gateway_priorities(self) -> None:
         task = _task(PROVIDER, ENGINE)
-        variables = _role_vars(WIREGUARD_PROVIDER=self.profile)
+        variables = _role_vars(
+            WIREGUARD_PROVIDER=self.profile, wireguard_docker_found={"rc": 0}
+        )
         for version, holds in (("28.0.0", True), ("29.1.2", True), ("27.5.1", False)):
             with self.subTest(version=version):
                 variables["wireguard_docker_version"] = _engine(version)
                 self.assertEqual(holds, _holds(task, variables))
         bridges_only = _role_vars(WIREGUARD_PROVIDER=_profile())
         self.assertTrue(_holds(task, bridges_only))
+
+    def _docker_calls(self, engine: dict) -> list[str]:
+        variables = _role_vars(
+            WIREGUARD_PROVIDER=self.profile,
+            wireguard_docker_found=engine,
+            wireguard_docker_version={"skipped": True},
+        )
+        calls = []
+        for task in _tasks(PROVIDER):
+            argv = task.get("ansible.builtin.command", {}).get("argv", [])
+            include = str(task.get("ansible.builtin.include_tasks", ""))
+            if argv[:1] != ["docker"] and RUNNING not in include:
+                continue
+            looped = "loop" not in task or _evaluate(task["loop"], variables)
+            if looped and _runs(task, variables):
+                calls.append(task["name"])
+        return calls
+
+    def test_a_host_without_an_engine_is_not_asked_about_its_containers(self) -> None:
+        self.assertEqual([], self._docker_calls({"rc": 127}))
+        self.assertTrue(self._docker_calls({"rc": 0}))
+        variables = _role_vars(
+            WIREGUARD_PROVIDER=self.profile,
+            wireguard_docker_found={"rc": 127},
+            wireguard_docker_version={"skipped": True},
+        )
+        self.assertTrue(_holds(_task(PROVIDER, ENGINE), variables))
 
     def _refused(self, *containers: dict) -> bool:
         block = _task(PROVIDER, GATEWAY)

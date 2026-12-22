@@ -29,18 +29,28 @@
       networks.provider.scope or set services.tor.egress.route to onion or none
     quiet: true
 
+# Exception: the constructor runs this role before anything installs Docker, and without an engine no scoped network or container exists yet.
+- name: "🔍 Look for a Docker engine on {{ inventory_hostname }}"
+  ansible.builtin.shell: "command -v docker"
+  register: wireguard_docker_found
+  changed_when: false
+  failed_when: false
+
 - name: "🔍 Read the Docker engine version for a role scope"
   ansible.builtin.command:
     argv: [docker, version, --format, json] # nocheck: raw-docker - the constructor runs this role before sys-svc-container installs the container wrapper
   register: wireguard_docker_version
   changed_when: false
-  when: WIREGUARD_PROVIDER.scope.roles | length > 0
+  when:
+    - WIREGUARD_PROVIDER.scope.roles | length > 0
+    - wireguard_docker_found.rc == 0
 
 - name: "🛂 Refuse a role scope on an engine without gateway priorities"
   ansible.builtin.assert:
     that:
       - >-
         WIREGUARD_PROVIDER.scope.roles | length == 0
+        or wireguard_docker_found.rc != 0
         or (wireguard_docker_version.stdout | from_json).Server.Version
         is version(WIREGUARD_PROVIDER_DOCKER_MIN_VERSION, '>=')
     fail_msg: >-
@@ -62,7 +72,7 @@
       - network
       - inspect
       - "{{ scoped_role | entity_name }}"
-  loop: "{{ WIREGUARD_PROVIDER.scope.roles }}"
+  loop: "{{ WIREGUARD_PROVIDER.scope.roles if wireguard_docker_found.rc == 0 else [] }}"
   loop_control:
     loop_var: scoped_role
   register: wireguard_scope_networks
@@ -116,6 +126,7 @@
 
 - name: "🧭 Check that every container of a scoped role stays inside its scope"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/scope/running.yml') }}"
+  when: wireguard_docker_found.rc == 0
   vars:
     egress_scope_projects: "{{ WIREGUARD_PROVIDER.scope.roles | map('entity_name') | list }}"
     egress_scope_own: >-

@@ -324,6 +324,7 @@ Forwards, LAN ports and LAN egress need a scope.
 Besides a malformed profile, the deploy refuses an `enabled` that is no YAML boolean, such as a quoted `"true"`, before it changes anything, an enabled provider in swarm mode, a scope on a host where `svc-net-tor` runs with `services.tor.egress.route: all`, a mesh named `wg-provider`, and a scoped role whose existing Docker network carries another bridge name.
 A role is scopable only when its `meta/networks.yml` declares `local.provider_scope: true`, it has a `templates/compose.yml.j2` and no other compose project, none of its files starts a container outside that project, and it provides no `shared_net` overlay.
 Its compose project is checked on the rendered configuration before its files reach the instance directory, so before every start whoever runs it, again before the deploy's own up, right after it and on every provider deploy.
+On a host that has no Docker yet the provider deploy skips the checks of running containers and of the engine version; the rendered checks still make them before the role's first start.
 Every one of those rendered checks first refuses the role while the loaded killswitch does not list its bridge, so a deploy that skipped this role after a role entered the scope never starts it beside the killswitch.
 It fails when the provider peer has no fresh handshake within 24 tries 5 seconds apart.
 Setting `enabled: false` on a host that ran the provider stops and disables the unit and removes the tunnel file, the fragment and the table, on a meshless compose host as well.
