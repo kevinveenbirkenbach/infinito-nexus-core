@@ -328,6 +328,7 @@ def main(argv: list[str] | None = None) -> int:
         host_vars_file=host_vars_file,
         host=args.host,
         migrations=MIGRATIONS,
+        excluded=exclude_filter or (),
     ):
         print(f"[INFO] Applied inventory migration {migration_id}")
 

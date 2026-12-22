@@ -44,8 +44,10 @@ class TestOptionalSystemServicesMigration(unittest.TestCase):
         self.host_vars.parent.mkdir()
         self.host_vars.write_text(HOST_VARS, encoding="utf-8")
 
-    def _run(self) -> list[str]:
-        return run_migrations(self.inventory, self.host_vars, HOST, MIGRATIONS)
+    def _run(self, **options) -> list[str]:
+        return run_migrations(
+            self.inventory, self.host_vars, HOST, MIGRATIONS, **options
+        )
 
     def _groups_with_host(self) -> set[str]:
         children = load_document(self.inventory)["all"]["children"]
@@ -67,6 +69,13 @@ class TestOptionalSystemServicesMigration(unittest.TestCase):
     def test_an_inventory_without_the_groups_gains_every_one(self) -> None:
         self.assertEqual(["optional-system-services"], self._run())
         self.assertEqual(set(roles()) | {"web-app-gitea"}, self._groups_with_host())
+
+    def test_a_role_the_operator_excluded_gains_no_membership(self) -> None:
+        excluded = "svc-ctl-hlth-csp"
+        self._run(excluded={excluded})
+        self.assertEqual(
+            (set(roles()) | {"web-app-gitea"}) - {excluded}, self._groups_with_host()
+        )
 
     def test_a_second_run_changes_nothing(self) -> None:
         self._run()
@@ -113,7 +122,7 @@ class TestOptionalSystemServicesMigration(unittest.TestCase):
 
 class TestMigrationOrder(unittest.TestCase):
     def _migration(self, name: str, since: str) -> Migration:
-        return Migration(id=name, since=since, apply=lambda inventory, host: False)
+        return Migration(id=name, since=since, apply=lambda *_args: False)
 
     def test_migrations_run_by_release_not_by_text(self) -> None:
         later = self._migration("later", "17.10.0")
