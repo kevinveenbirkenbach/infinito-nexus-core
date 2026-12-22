@@ -321,7 +321,7 @@ Forwards, LAN ports and LAN egress need a scope.
 
 ### Refusals
 
-Besides a malformed profile, the deploy refuses an enabled provider in swarm mode, a scope on a host where `svc-net-tor` runs with `services.tor.egress.route: all`, a mesh named `wg-provider`, and a scoped role whose existing Docker network carries another bridge name.
+Besides a malformed profile, the deploy refuses an `enabled` that is no YAML boolean, such as a quoted `"true"`, before it changes anything, an enabled provider in swarm mode, a scope on a host where `svc-net-tor` runs with `services.tor.egress.route: all`, a mesh named `wg-provider`, and a scoped role whose existing Docker network carries another bridge name.
 A role is scopable only when its `meta/networks.yml` declares `local.provider_scope: true`, it has a `templates/compose.yml.j2` and no other compose project, none of its files starts a container outside that project, and it provides no `shared_net` overlay.
 Its compose project is checked on the rendered configuration before its files reach the instance directory, so before every start whoever runs it, again before the deploy's own up, right after it and on every provider deploy.
 Every one of those rendered checks first refuses the role while the loaded killswitch does not list its bridge, so a deploy that skipped this role after a role entered the scope never starts it beside the killswitch.

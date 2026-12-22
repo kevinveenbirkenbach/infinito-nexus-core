@@ -1,4 +1,15 @@
 ---
+- name: "🛂 Refuse a provider switch that is no boolean"
+  ansible.builtin.assert:
+    that:
+      - WIREGUARD_PROVIDER.enabled is boolean
+    fail_msg: >-
+      svc-net-wireguard networks.provider.enabled must be true or false without
+      quotes, got '{{ WIREGUARD_PROVIDER.enabled }}'.
+    quiet: true
+  vars:
+    application_id: svc-net-wireguard
+
 - name: "⏭️ Skip WireGuard on a compose host the mesh CLI wrote no mesh for"
   ansible.builtin.debug:
     msg: >-

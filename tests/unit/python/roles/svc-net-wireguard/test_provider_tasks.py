@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import json
 import re
 import unittest
@@ -477,12 +478,15 @@ class TestScopedProjects(unittest.TestCase):
         )
 
 
+TEARDOWN = "03_provider_absent.yml"
+
+
 class TestTeardown(unittest.TestCase):
     def test_the_absent_path_runs_on_every_disabled_host_meshless_or_not(self) -> None:
         include = next(
             task
             for task in _tasks(MAIN)
-            if task.get("ansible.builtin.include_tasks") == "03_provider_absent.yml"
+            if task.get("ansible.builtin.include_tasks") == TEARDOWN
         )
         for mode, meshes in (("compose", []), ("compose", ["wg0"]), ("swarm", [])):
             for enabled in (True, False):
@@ -494,6 +498,34 @@ class TestTeardown(unittest.TestCase):
                 )
                 with self.subTest(mode=mode, meshes=meshes, enabled=enabled):
                     self.assertEqual(not enabled, _runs(include, variables))
+
+    def test_a_switch_that_is_no_boolean_is_refused_before_the_teardown(self) -> None:
+        for enabled, refused in (
+            (True, False),
+            (False, False),
+            ("true", True),
+            ("false", True),
+            (1, True),
+        ):
+            variables = _role_vars(
+                IS_COMPOSE_MODE=True,
+                WIREGUARD_MESH_NAMES=[],
+                WIREGUARD_PROVIDER=_profile(enabled=enabled),
+                run_once_svc_net_wireguard=True,
+            )
+            before_teardown = itertools.takewhile(
+                lambda task: task.get("ansible.builtin.include_tasks") != TEARDOWN,
+                _tasks(MAIN),
+            )
+            with self.subTest(enabled=enabled):
+                self.assertEqual(
+                    refused,
+                    any(
+                        not _holds(task, variables)
+                        for task in before_teardown
+                        if "ansible.builtin.assert" in task
+                    ),
+                )
 
     def test_disabling_removes_tunnel_and_table(self) -> None:
         firewall = load_yaml_any(FIREWALL_VARS)
