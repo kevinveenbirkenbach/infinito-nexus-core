@@ -87,6 +87,15 @@
       '{{ AI_MOCK_PROVIDER }}' answers from its own declared response and needs no key.
     quiet: true
 
+- name: "🛑 Refuse a quota for a provider without a key slot"
+  ansible.builtin.assert:
+    that:
+      - LITELLM_QUOTAS | list | difference(LITELLM_PROVIDER_KEYS | list) | length == 0
+    fail_msg: >-
+      services.litellm.quotas of svc-ai-litellm names {{ LITELLM_QUOTAS | list | difference(LITELLM_PROVIDER_KEYS | list) | join(', ') }};
+      known providers are {{ LITELLM_PROVIDER_KEYS | list | join(', ') }}.
+    quiet: true
+
 - name: "🔍 Look for the rates the last deploy measured"
   ansible.builtin.stat:
     path: "{{ LITELLM_SPEED_PATH_HOST }}"

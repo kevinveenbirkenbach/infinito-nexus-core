@@ -75,6 +75,7 @@ class TestKeyPlan(unittest.TestCase):
             "single digit day": ([{"expires": "*-*-5"}], 1),
             "other calendar form": ([{"expires": "Mon *-*-*"}], 1),
             "last day offset": ([{"expires": "*-*~02"}], 1),
+            "misspelt field": ([{"expire": "2027-01-31"}], 1),
         }
         for name, (quotas, count) in cases.items():
             with self.subTest(name=name), self.assertRaises(ValueError):

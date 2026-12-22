@@ -3,6 +3,7 @@ import re
 from datetime import date
 
 CATEGORIES = ("credit", "paid", "openrouter", "free", "local")
+FIELDS = ("label", "renews", "expires", "budget", "tokens", "per")
 UNBOUND_DURATION = "3650d"
 CYCLE_DURATION = "1mo"
 DAILY_DURATION = "1d"
@@ -110,6 +111,11 @@ def _valid_keys(provider, count, entries, day, rates):
     for index in range(count):
         entry = entries[index] if index < len(entries) else {}
         where = f"quotas.{provider}[{index}]"
+        unknown = sorted(set(entry) - set(FIELDS))
+        if unknown:
+            raise ValueError(
+                f"{where} sets {', '.join(unknown)}; known fields are {', '.join(FIELDS)}"
+            )
         cycle, end, period = _ends(entry, where, day)
         if end is None or end >= day:
             budget = _budget_usd(entry, provider, where, rates)
@@ -166,8 +172,9 @@ def litellm_key_plan(quotas, key_counts, today, rates, chain):
 
     Raises:
         ValueError: more quota entries than keys, or an invalid entry such as
-            a ``renews`` that is no recurring form, an ``expires`` that is
-            neither an ISO date nor a recurring form, or a cycle in both.
+            one with a field outside ``FIELDS``, a ``renews`` that is no
+            recurring form, an ``expires`` that is neither an ISO date nor a
+            recurring form, or a cycle in both.
     """
     day = date.fromisoformat(str(today))
     credit_first = list(chain).index("credit") < list(chain).index("paid")
