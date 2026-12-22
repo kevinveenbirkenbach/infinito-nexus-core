@@ -184,6 +184,9 @@ def _compute_flags(
     any_required = any(
         _is_service_required(applications, service_registry, app_id, primary_key, set())
         for app_id in deployed
+    ) or (
+        _overridable(service_registry, primary_key)
+        and service_registry[primary_key]["role"] in group_names
     )
     any_local = any(
         _get_service_flag(applications, app_id, equivalent_keys, "enabled")
@@ -234,7 +237,9 @@ class LookupModule(LookupBase):
                  or transitively via its own enabled service dependencies).
                  "Required" was chosen over "needed" to express that the
                  service is contractually required by a real consumer, not
-                 merely convenient.
+                 merely convenient. A service of a svc-ctl-* role is also
+                 required on every host in that role's group, whatever the
+                 deployed apps say.
       local    — True if any deployed app has enabled AND NOT shared, i.e.
                  the service runs embedded inside that app's own compose
                  stack rather than centrally. Mutually exclusive with the

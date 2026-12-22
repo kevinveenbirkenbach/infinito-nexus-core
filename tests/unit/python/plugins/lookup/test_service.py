@@ -258,6 +258,31 @@ class TestServiceOptionalSystemOverride(unittest.TestCase):
         )[0]
         self.assertTrue(result["required"])
 
+    def test_a_host_in_the_group_of_a_system_service_requires_it(self):
+        own = {"hlth_container": {"enabled": False}}
+        for groups, required in (
+            (["web-app-gitea", "svc-ctl-hlth-container"], True),
+            (["svc-ctl-hlth-container"], True),
+            (["web-app-gitea"], False),
+        ):
+            with self.subTest(groups=groups):
+                result = _run(
+                    ["hlth_container"],
+                    _stack_app(own),
+                    groups,
+                    service_registry=_SYSTEM_REGISTRY,
+                )[0]
+                self.assertEqual(required, result["required"])
+
+    def test_the_group_of_any_other_provider_does_not_require_it(self):
+        result = _run(
+            ["matomo"],
+            {"web-app-gitea": {"services": {}}},
+            ["web-app-gitea", "web-app-matomo"],
+            service_registry=_SYSTEM_REGISTRY,
+        )[0]
+        self.assertFalse(result["required"])
+
 
 class TestServiceDiscoveryWithoutExplicitRegistry(unittest.TestCase):
     def test_role_local_provider_metadata_is_discovered_from_applications(self):
