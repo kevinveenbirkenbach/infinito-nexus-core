@@ -36,8 +36,19 @@ html.r-app .r-checkbox__glyph-icon {
   color: var(--design-surface-1);
 }
 
+html.r-app .r-button--has-color:is(.r-button--flat, .r-button--elevated):not(:disabled)[style*="--r-color-brand-primary"] {
+  color: var(--design-on-primary);
+}
+
+html.r-app .r-button--has-color:is(.r-button--flat, .r-button--elevated):not(:disabled)[style*="--r-color-danger"] {
+  color: var(--design-on-danger);
+}
+
 html.r-app .r-auth {
   --r-color-bg-elevated: var(--design-frame);
+  --r-color-fg-muted: color-mix(in srgb, var(--design-on-frame) 75%, transparent);
+  --r-color-fg-faint: color-mix(in srgb, var(--design-on-frame) 75%, transparent);
+  --r-color-border: color-mix(in srgb, var(--design-on-frame) 35%, transparent);
 }
 
 html.r-app .r-auth .r-login-form__forgot a {

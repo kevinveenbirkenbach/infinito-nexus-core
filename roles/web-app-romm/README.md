@@ -118,6 +118,20 @@ Every key is an optional secret of the role, and an empty one switches its servi
 | ScreenScraper | `screenscraper_user`, `screenscraper_password` |
 | RetroAchievements | `retroachievements_api_key` |
 
+## Memory
+
+The image exists for amd64 and arm64.
+The numbers below come from an x86 virtual machine and count the RomM container alone, without the shared MariaDB, Redis and Keycloak.
+No Raspberry Pi was measured.
+
+| State | Memory |
+| --- | --- |
+| At rest after a start | 401 to 435 MiB |
+| At rest after some use | 542 to 573 MiB |
+| Scan of 500 new games, without picture downloads | up to 705 MiB |
+
+[meta/services.yml](./meta/services.yml) limits the container to 1.5 GiB.
+
 ## Content security policy
 
 [meta/csp.yml](./meta/csp.yml) loosens four lines of the platform policy, and a game of EmulatorJS starts only with all four.

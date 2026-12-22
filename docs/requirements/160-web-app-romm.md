@@ -48,6 +48,8 @@ Every decision is a proposal until the maintainer accepts it.
 | 11 | Proposal | The content policy names no foreign host. It blocks the release check in the browser, before a request leaves it. |
 | 12 | Proposal | Netplay stays off and the configuration file is read-only, because netplay loads its player from a foreign CDN first. |
 | 13 | Proposal | The role mounts no firmware folder, ships no game and no firmware, and names no source for them. |
+| 14 | Proposal | While single sign-on is on, the proxy refuses the calls of RomM that create an account, invite somebody or reset a password. The platform groups stay the only way in. |
+| 15 | Proposal | Covers, screenshots and manuals need a session. RomM hands them to everybody who knows the address. |
 
 ## Acceptance Criteria
 
