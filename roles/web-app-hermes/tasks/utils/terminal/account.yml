@@ -1,4 +1,15 @@
 ---
+- name: "🛑 Refuse an account '{{ HERMES_TERMINAL_USER }}' this role did not create"
+  ansible.builtin.assert:
+    that:
+      - >-
+        HERMES_TERMINAL_USER not in ansible_facts.getent_passwd
+        or ansible_facts.getent_passwd[HERMES_TERMINAL_USER][3] == HERMES_TERMINAL_COMMENT
+    fail_msg: >-
+      {{ inventory_hostname }} already has an account '{{ HERMES_TERMINAL_USER }}' without the comment
+      '{{ HERMES_TERMINAL_COMMENT }}'. Set services.hermes.terminal.user to a free name, or remove the account.
+    quiet: true
+
 - name: "📂 Include dependency 'sys-svc-sshd'"
   ansible.builtin.include_role:
     name: sys-svc-sshd

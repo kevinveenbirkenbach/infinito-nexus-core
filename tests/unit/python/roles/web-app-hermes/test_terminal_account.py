@@ -75,6 +75,42 @@ def _match_block(templar: Templar) -> dict[str, list[str]]:
     }
 
 
+def _admitted(accounts: dict[str, list[str]]) -> bool:
+    """
+    Args:
+        accounts: the passwd rows of the instance by account name.
+
+    Returns:
+        Whether every assertion before the account is created holds.
+    """
+    templar = _templar(
+        application_id="web-app-hermes", ansible_facts={"getent_passwd": accounts}
+    )
+    conditions = []
+    for task in load_yaml_any(str(TERMINAL_TASKS / "account.yml")):
+        if "ansible.builtin.user" in task:
+            break
+        conditions += task.get("ansible.builtin.assert", {}).get("that", [])
+    return all(
+        templar.evaluate_conditional(_trust_as_template(condition))
+        for condition in conditions
+    )
+
+
+class TestAccountOwnership(unittest.TestCase):
+    def _row(self, comment: str) -> list[str]:
+        return ["x", "1001", "1001", comment, f"/home/{USER}", "/bin/bash"]
+
+    def test_the_account_of_someone_else_is_not_taken_over(self) -> None:
+        self.assertFalse(_admitted({USER: self._row("Someone else")}))
+
+    def test_a_missing_account_and_the_own_one_are_admitted(self) -> None:
+        own = self._row("Hermes terminal of web-app-hermes")
+        for accounts in ({"root": self._row("root")}, {USER: own}):
+            with self.subTest(accounts=accounts):
+                self.assertTrue(_admitted(accounts))
+
+
 class TestTerminalLogin(unittest.TestCase):
     def test_root_writes_nothing_into_the_home_of_the_account(self) -> None:
         templar = _templar()
