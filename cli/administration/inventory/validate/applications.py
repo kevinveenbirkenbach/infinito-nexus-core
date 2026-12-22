@@ -11,6 +11,7 @@ from utils.access.classes import CLASS_NAME
 from utils.access.routes import ROUTES_KEY, override_keys
 from utils.cache.applications import get_application_defaults, get_variants
 from utils.manager.credential_key import OVERRIDE_SECTION, SECRETS_KEY
+from utils.roles.applications.services.opt_out import PER_APP_SERVICE_KEYS
 from utils.roles.custom import CUSTOM_KEY, SOURCE_KEY, is_custom
 from utils.roles.entity.name import entity_name
 from utils.roles.mode_switches import MODE_SWITCHES
@@ -100,8 +101,20 @@ def _mode_switch_keys(app_id: str) -> set[str]:
     return keys
 
 
+def _opt_out_keys() -> set[str]:
+    keys = {"services"}
+    for service_key in PER_APP_SERVICE_KEYS:
+        path = f"services.{service_key}"
+        keys |= {path, f"{path}.enabled", f"{path}.shared"}
+    return keys
+
+
 def _legal_keys(app_id: str, contract: RoleContract) -> set[str]:
-    legal = recursive_keys(contract.defaults[app_id]) | _mode_switch_keys(app_id)
+    legal = (
+        recursive_keys(contract.defaults[app_id])
+        | _mode_switch_keys(app_id)
+        | _opt_out_keys()
+    )
     for variant in contract.variants.get(app_id, []):
         legal |= recursive_keys(variant)
     return legal
@@ -117,7 +130,8 @@ def compare_application_keys(
 
     Returns:
         One line per unknown application and per key that no default,
-        overlay, mode switch, custom-role declaration or open path allows.
+        overlay, mode switch, control-service opt-out, custom-role
+        declaration or open path allows.
     """
     errs: list[str] = []
     for app_id, conf in applications.items():

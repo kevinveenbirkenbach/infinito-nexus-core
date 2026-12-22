@@ -76,6 +76,21 @@ class TestCompareApplicationKeys(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertIn("services.extra", result[0])
 
+    def test_an_application_may_switch_a_control_service_off_for_itself(self):
+        defaults = {"app1": {"services": {"port": 8080}}}
+        opt_out = {"hlth_container": {"enabled": False, "shared": False}}
+        self.assertEqual([], _compare({"app1": {"services": opt_out}}, defaults))
+
+    def test_a_host_wide_control_service_and_a_typo_stay_refused(self):
+        defaults = {"app1": {"services": {"port": 8080}}}
+        for services, key in (
+            ({"hlth_runtime": {"enabled": False}}, "services.hlth_runtime.enabled"),
+            ({"hlth_container": {"enable": False}}, "services.hlth_container.enable"),
+        ):
+            with self.subTest(key=key):
+                result = _compare({"app1": {"services": services}}, defaults)
+                self.assertTrue(any(line.endswith(f": {key}") for line in result))
+
     def test_credentials_keys_are_skipped(self):
         apps = {
             "app1": {
