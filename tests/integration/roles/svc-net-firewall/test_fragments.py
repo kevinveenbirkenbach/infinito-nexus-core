@@ -19,6 +19,7 @@ rather than real values: nft needs shapes, not this host's addresses.
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 import shutil
@@ -26,7 +27,7 @@ import subprocess
 import tempfile
 import unittest
 from contextlib import contextmanager
-from functools import lru_cache
+from functools import cache, lru_cache
 from pathlib import Path
 
 import jinja2
@@ -91,13 +92,30 @@ def _chutney_guarded_ports() -> list[dict]:
 def _incus_variables() -> dict:
     """
     Returns:
-        The incus fragment's inputs: the role's own network, workspace and
-        listen declaration, and one stand-in API source per family shaped by
-        the shared ``api_listener_sources`` filter.
+        The incus fragment's inputs: the role's own network, workspace,
+        listen and private range declaration, one stand-in API source per
+        family shaped by the shared ``api_listener_sources`` filter, and one
+        stand-in instance with a LAN grant.
     """
     role = PROJECT_ROOT / "roles" / "svc-virt-incus"
     incus = load_yaml_any(str(role / ROLE_FILE_META_SERVICES))["incus"]
     return {
+        "INCUS_INSTANCES": {
+            "probe": {
+                "type": "container",
+                "image": "images:debian/13",
+                "limits": {"cpu": 1, "memory": "1GiB", "disk": "8GiB"},
+                "ipv4": "192.168.244.10",
+                "lan_egress": [
+                    {"cidr": "192.168.1.10/32", "proto": "tcp", "port": 1883}
+                ],
+            }
+        },
+        "INCUS_INSTANCE_NETWORK": incus["instance_network"],
+        "INCUS_INSTANCE_UPLINK": "eth0",
+        "INCUS_INSTANCE_PRIVATE_RANGES": load_yaml_any(str(role / ROLE_FILE_VARS_MAIN))[
+            "INCUS_INSTANCE_PRIVATE_RANGES"
+        ],
         "INCUS_API_SOURCES": api_listener_sources(
             ["192.0.2.7", "2001:db8::7"], "services.incus.api.allowed_sources"
         ),
@@ -267,12 +285,24 @@ def _fragments() -> list[str]:
     )
 
 
+@cache
+def _role_filters(role: str, plugin: str) -> dict:
+    spec = importlib.util.spec_from_file_location(
+        plugin, PROJECT_ROOT / "roles" / role / "filter_plugins" / f"{plugin}.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.FilterModule().filters()
+
+
 def _render(path: str, mode: str = "swarm", route: str = "onion") -> str:
     environment = jinja2.Environment(
         keep_trailing_newline=True,
         trim_blocks=True,
+        undefined=jinja2.StrictUndefined,
         autoescape=jinja2.select_autoescape(default_for_string=False),
     )
+    environment.filters.update(_role_filters("svc-virt-incus", "incus_instances"))
     return environment.from_string(read_text(path)).render(
         DEPLOYMENT_MODE=mode,
         TOR_EGRESS_ROUTE=route,
