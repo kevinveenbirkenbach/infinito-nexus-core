@@ -95,6 +95,7 @@ class TestTerminalPlay(unittest.TestCase):
             "application_id": "web-app-hermes",
             "DIR_SYSTEM_SERVICE": str(self.work),
             "SYS_SERVICE_VERSION_SUFFIX": ".fixture",
+            "IS_SWARM_MODE": False,
             "HERMES_TERMINAL": {"local_dir": str(self.work / "local")},
             "HERMES_TERMINAL_KEYS_FILE": str(self.work / "keys"),
             "HERMES_TERMINAL_KEY_PATH_HOST": str(self.work / "terminal.key"),

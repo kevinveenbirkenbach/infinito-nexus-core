@@ -38,3 +38,6 @@
   ansible.builtin.file:
     path: "{{ HERMES_TERMINAL_KEY_PATH_HOST }}"
     state: absent
+  delegate_to: "{{ item }}"
+  loop: "{{ query('node_hosts') }}"
+  run_once: "{{ IS_SWARM_MODE | bool }}"
