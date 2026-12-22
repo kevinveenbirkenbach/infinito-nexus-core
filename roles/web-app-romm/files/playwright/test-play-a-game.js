@@ -1,0 +1,102 @@
+const { test, expect } = require("@playwright/test");
+
+const { gotoOnion, inAppLogout, assertUnauthenticatedLanding } = require("./personas");
+const { resolveTimeout } = require("./timeouts");
+
+const CANVAS = "#game canvas";
+const FRAMES = 6;
+
+/**
+ * Args:
+ *   page: Playwright page to watch.
+ *   home: domain whose hosts count as the platform's own.
+ *
+ * Returns:
+ *   A live array of the requested addresses outside that domain.
+ */
+function watchForeignRequests(page, home) {
+  const foreign = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (!/^(?:https?|wss?):$/.test(url.protocol)) return;
+    if (url.hostname !== home && !url.hostname.endsWith(`.${home}`)) foreign.push(request.url());
+  });
+  return foreign;
+}
+
+exports.register = function (shared) {
+  const { env, game } = shared;
+
+  test("play: upload, scan, start, see a moving picture, save and sign out", async ({ page, request }) => {
+    test.skip(!env.uploads, "this variant keeps the library read-only, so the test cannot bring its game");
+    test.setTimeout(resolveTimeout(300_000));
+    test.info().annotations.push({ type: "test game", description: `${game.title} by ${game.author}, ${game.licence} licence` });
+
+    const bytes = await shared.downloadGame(request);
+    await shared.signIn(page, shared.administrator);
+    await shared.removeGame(page);
+    try {
+      const foreign = watchForeignRequests(page, env.canonicalDomain.split(".").slice(1).join("."));
+
+      await gotoOnion(page, `${env.baseUrl}/upload`);
+      await page.getByRole("combobox").first().click();
+      await page.getByRole("option", { name: new RegExp(`^${game.platform}$`) }).click();
+      await page.locator("input[type='file']").first().setInputFiles({
+        name: game.fileName,
+        mimeType: "application/octet-stream",
+        buffer: bytes,
+      });
+      const stored = page.waitForResponse((response) => /\/api\/roms\/upload\/[^/]+\/complete$/.test(response.url()), {
+        timeout: resolveTimeout(60_000),
+      });
+      await page.getByRole("button", { name: /^upload$/i }).click();
+      expect((await stored).status(), "RomM must store the uploaded game").toBe(201);
+
+      await gotoOnion(page, `${env.baseUrl}/scan`);
+      await page.locator(".r-scan-card__start").click();
+      await expect
+        .poll(async () => (await shared.findGame(page)).length, {
+          timeout: resolveTimeout(120_000),
+          message: "the scan must add the game to the library",
+        })
+        .toBe(1);
+      const [rom] = await shared.findGame(page);
+      expect(rom.platform_slug, "the folder name must select the platform").toBe(game.platformSlug);
+
+      await gotoOnion(page, `${env.baseUrl}/platform/${rom.platform_id}`);
+      await page.locator(`a[href^='/rom/${rom.id}']`).first().click();
+      await expect(page).toHaveURL(new RegExp(`/rom/${rom.id}(?:[/?#]|$)`), { timeout: resolveTimeout(30_000) });
+
+      await gotoOnion(page, `${env.baseUrl}/rom/${rom.id}/ejs`);
+      await page.locator(".r-ejs__play").click();
+      await expect(page.locator(CANVAS)).toBeVisible({ timeout: resolveTimeout(60_000) });
+      await page.waitForFunction(() => window.EJS_emulator && window.EJS_emulator.started, null, { timeout: resolveTimeout(60_000) });
+
+      const frames = new Set();
+      for (let index = 0; index < FRAMES; index += 1) {
+        await page.keyboard.press("Enter", { delay: 100 });
+        await page.waitForTimeout(resolveTimeout(1_000));
+        frames.add((await page.locator(CANVAS).screenshot()).toString("base64"));
+      }
+      expect(frames.size, "the picture of the running game must move").toBeGreaterThan(1);
+
+      const saved = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === "/api/states" && response.request().method() === "POST",
+        { timeout: resolveTimeout(60_000) },
+      );
+      await page.locator(CANVAS).hover();
+      await page.getByRole("button", { name: /save and quit/i }).click();
+      expect((await saved).ok(), "RomM must store the save state").toBe(true);
+
+      const states = await shared.api(page, "GET", `/states?rom_id=${rom.id}`);
+      expect((await states.json()).length, "the save state must be there for the next evening").toBeGreaterThan(0);
+      expect(foreign, "the browser must load nothing from a foreign host").toEqual([]);
+    } finally {
+      await shared.removeGame(page);
+    }
+
+    await gotoOnion(page, `${env.baseUrl}/`);
+    await inAppLogout(page);
+    await assertUnauthenticatedLanding(page, env.baseUrl);
+  });
+};

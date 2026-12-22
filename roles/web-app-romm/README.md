@@ -108,6 +108,36 @@ Every key is an optional secret of the role, and an empty one switches its servi
 | ScreenScraper | `screenscraper_user`, `screenscraper_password` |
 | RetroAchievements | `retroachievements_api_key` |
 
+## Content security policy
+
+[meta/csp.yml](./meta/csp.yml) loosens four lines of the platform policy, and a game of EmulatorJS starts only with all four.
+
+| Line | Needed by | Without it |
+| --- | --- | --- |
+| `script-src 'unsafe-eval'` | EmulatorJS: every core builds its control functions from strings. The line also admits WebAssembly, which Ruffle, js-dos, FAKE-08 and EasyRPG need. | The core stops with an `EvalError` before the first picture. |
+| `script-src-elem blob:` | EmulatorJS: it unpacks the core in the browser and starts it from memory. | The core never starts. |
+| `connect-src blob:` | EmulatorJS: the core loads its WebAssembly part from memory. | The core starts and stops without a picture. |
+| `worker-src blob:` | EmulatorJS: a worker unpacks the core. js-dos: the DOS machine runs in a worker. | The core is never unpacked. |
+
+EmulatorJS, js-dos and RomM name foreign hosts as a fallback for a missing file and for version checks.
+The policy names none of these hosts, so the browser blocks such a request before it leaves.
+
+## Test game
+
+The Playwright suite plays [Libbet and the Magic Floor](https://github.com/pinobatch/libbet) by Damian Yerrick, a free homebrew game for the Game Boy under the zlib License.
+The suite downloads version 0.08 from the release page of its author, compares it with the sha256 in [files/playwright/_shared.js](./files/playwright/_shared.js) and removes it from the library at the end.
+The repository holds no copy of the game.
+
+## Persona contract opt-outs
+
+[templates/playwright.env.j2](./templates/playwright.env.j2) declares `PERSONA_BIBER_BLOCKED=true`, because `biber` belongs to no role group of RomM.
+
+## Biber coverage
+
+[files/playwright/test-refused.js](./files/playwright/test-refused.js) covers `biber` as the person without a role: `biber` signs in at the platform, gets the refusal page with status 403 and holds no session.
+No spec signs in as `player` or `editor`, because the platform has no persona with one of these roles.
+The unit tests of [files/python/rbac_sync.py](./files/python/rbac_sync.py) cover the mapping of both groups.
+
 ## Further resources
 
 - [RomM documentation](https://docs.romm.app/)
