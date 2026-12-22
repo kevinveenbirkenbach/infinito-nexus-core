@@ -13,6 +13,7 @@ from ansible.template import Templar
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
+from utils.networks.wireguard_provider import plan
 from utils.roles.mapping import ROLE_FILE_TASKS_MAIN, ROLE_FILE_VARS_MAIN
 from utils.templating.ansible import _trust_as_template
 
@@ -25,6 +26,7 @@ KILLSWITCH = f"{ROLE}/templates/nftables.conf.j2"
 FIREWALL_VARS = f"{PROJECT_ROOT}/roles/svc-net-firewall/{ROLE_FILE_VARS_MAIN}"
 FIREWALL_INCLUDE = "svc-net-firewall"
 CONTRACT = f"{PROJECT_ROOT}/group_vars/all/21_wireguard.yml"
+ROLE_GATE = f"{PROJECT_ROOT}/roles/sys-svc-compose/tasks/utils/scope/killswitch.yml"
 UNIT_MODULE = "ansible.builtin.systemd_service"
 KEY = "A" * 43 + "="
 
@@ -343,6 +345,46 @@ class TestStaleScopeNetwork(unittest.TestCase):
             }
             with self.subTest(label):
                 self.assertEqual(refused, _runs(task, variables))
+
+    def _role_admitted(self, tasks: list[dict]) -> bool:
+        planned = plan(
+            _profile(
+                scope={"roles": [SCOPED_ROLE], "bridges": []},
+                address="10.150.20.30/32",
+                dns=PROVIDER_DNS,
+                forwards=[],
+                lan_ports=[],
+                lan_egress=[],
+                mesh=[],
+            ),
+            meshes={},
+            role_subnets={SCOPED_ROLE: "192.168.101.0/24"},
+            local_v4=["10.0.0.0/8"],
+        )
+        refusal = next(i for i, task in enumerate(tasks) if task["name"] == STALE)
+        loaded = any(
+            task.get("ansible.builtin.include_role", {}).get("name") == FIREWALL_INCLUDE
+            for task in tasks[:refusal]
+        )
+        listed = {"nftables": [{"set": {"elem": planned["scope_ifaces"]}}]}
+        gate = next(
+            task for task in _tasks(ROLE_GATE) if "ansible.builtin.assert" in task
+        )
+        variables = {
+            "container_bridge_name": planned["bridges"][SCOPED_ROLE],
+            "egress_scope_killswitch": {
+                "rc": 0 if loaded else 1,
+                "stdout": json.dumps(listed) if loaded else "",
+            },
+            **{key: _trust_as_template(value) for key, value in gate["vars"].items()},
+        }
+        return _holds(gate, variables)
+
+    def test_the_redeploy_the_refusal_asks_for_is_admitted(self) -> None:
+        tasks = _tasks(PROVIDER)
+        self.assertTrue(self._role_admitted(tasks))
+        without = [task for task in tasks if "ansible.builtin.include_role" not in task]
+        self.assertFalse(self._role_admitted(without))
 
 
 def _leftovers(*exists: bool) -> dict:

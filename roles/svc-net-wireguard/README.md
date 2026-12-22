@@ -331,7 +331,9 @@ Setting `enabled: false` on a host that ran the provider stops and disables the 
 ### Limitations
 
 - The provider's IPv6 is not carried, so a scope has no IPv6 beyond its own bridge.
-- A role that enters `scope.roles` after its network exists needs a redeploy, which recreates the network with its bridge name; until then the provider deploy refuses.
+- A role that enters `scope.roles` after its network exists needs three deploys: `svc-net-wireguard`, which loads the killswitch for the new scope and then refuses the old network, the role, which recreates the network with its bridge name, and `svc-net-wireguard` again.
+  In between the role's old containers are offline, because their subnet is in the scope.
+  A network created by an older Compose than scoped roles need is not recreated; remove it with `docker network rm` before the role's redeploy.
 - `systemctl stop nftables` flushes the whole ruleset, the killswitch included, until the next deploy or boot loads it again.
 - DNS of an Incus bridge is rewritten to the provider, so `<instance>.incus` names do not resolve in the scope; Docker's service discovery keeps working.
 - Meshes still come up with `wg-quick up` and return after a reboot only with a redeploy, so mesh entries of the scope work after a reboot only then.

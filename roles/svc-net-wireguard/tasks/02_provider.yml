@@ -50,6 +50,11 @@
       route out beside its scope network. Update Docker or empty scope.roles.
     quiet: true
 
+# Exception: loaded ahead of the refusals below, because the redeploy they ask for is itself refused until the loaded killswitch lists the role's bridge.
+- name: "🧯 Load the killswitch before the tunnel starts"
+  ansible.builtin.include_role:
+    name: svc-net-firewall
+
 - name: "🔍 Inspect the existing network of every scoped role"
   ansible.builtin.command:
     argv:
@@ -70,7 +75,8 @@
       The network of {{ item.scoped_role }} exists without the bridge name
       {{ WIREGUARD_PROVIDER_PLAN.bridges[item.scoped_role] }}, so the
       killswitch could not match it by name. Redeploy {{ item.scoped_role }}
-      to recreate its network, then deploy svc-net-wireguard again.
+      to recreate its network, then deploy svc-net-wireguard again. A network
+      an older Compose created stays: remove it with docker network rm first.
   loop: "{{ wireguard_scope_networks.results }}"
   loop_control:
     label: "{{ item.scoped_role }}"
@@ -117,10 +123,6 @@
            WIREGUARD_PROVIDER_PLAN.bridges, WIREGUARD_PROVIDER_ROLE_SUBNETS,
            DIR_COMPOSITIONS, CA_TRUST_HOST_FILES) }}
     egress_scope_dns: "{{ WIREGUARD_PROVIDER.dns }}"
-
-- name: "🧯 Load the killswitch before the tunnel starts"
-  ansible.builtin.include_role:
-    name: svc-net-firewall
 
 - name: "📄 Render the provider interface"
   ansible.builtin.template: # nocheck: stack-host-template (per-host /etc/wireguard)
