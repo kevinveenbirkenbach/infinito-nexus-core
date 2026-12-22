@@ -1,23 +1,22 @@
 ---
-- name: "🔍 Look for the game folder of the operator"
-  ansible.builtin.stat:
-    path: "{{ [ROMM_LIBRARY_ROOT, 'roms'] | path_join }}"
-  register: romm_library_folder
+- name: "🗂️ Check the game folder of the operator"
   when:
     - ROMM_LIBRARY_ROOT | length > 0
     - IS_STACK_HOST | bool
+  block:
+    - name: "🔍 Look for the game folder of the operator"
+      ansible.builtin.stat:
+        path: "{{ [ROMM_LIBRARY_ROOT, 'roms'] | path_join }}"
+      register: romm_library_folder
 
-- name: "🛑 Refuse a game folder that is not there, such as an unmounted drive"
-  ansible.builtin.assert:
-    that:
-      - romm_library_folder.stat.isdir | default(false)
-    fail_msg: >-
-      services.romm.library.root is '{{ ROMM_LIBRARY_ROOT }}', but it holds no
-      folder named roms. Mount the drive or create the folder.
-    quiet: true
-  when:
-    - ROMM_LIBRARY_ROOT | length > 0
-    - IS_STACK_HOST | bool
+    - name: "🛑 Refuse a game folder that is not there, such as an unmounted drive"
+      ansible.builtin.assert:
+        that:
+          - romm_library_folder.stat.isdir | default(false)
+        fail_msg: >-
+          services.romm.library.root is '{{ ROMM_LIBRARY_ROOT }}', but it holds no
+          folder named roms. Mount the drive or create the folder.
+        quiet: true
 
 - name: "📋 Stage the RomM configuration and the start scripts"
   ansible.builtin.include_tasks:

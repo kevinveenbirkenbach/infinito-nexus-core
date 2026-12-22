@@ -42,7 +42,7 @@ Every decision is a proposal until the maintainer accepts it.
 | 5 | Proposal | `<root>/saves` belongs to the console menu. RomM keeps its own save games per account in the volume `romm_saves`, because its save tree carries encoded account folders that no console menu reads. |
 | 6 | Proposal | RomM watches the folder and scans it when a file changes, and it scans once per night. A new game appears without an administrator. |
 | 7 | Proposal | The platform groups decide who gets in. `administrator` becomes an administrator of RomM, `editor` corrects names and pictures, `player` plays. An account without one of them gets a readable page with a link to the access request instead of raw JSON. |
-| 8 | Proposal | RomM cannot map `editor` at sign-in. The central RBAC sync therefore moves the members of the group into the Editor permission group of RomM. |
+| 8 | Proposal | RomM creates no account at sign-in. The central RBAC sync creates the account of every member, sets the rights of the role and disables every other account. The email address identifies a person, because RomM lets everybody change the own username. |
 | 9 | Proposal | While single sign-on is on, the local administrator is the separate account `romm-breakglass`. RomM refuses single sign-on for an address that already has a local password, so the platform administrator cannot hold both. |
 | 10 | Proposal | Keys for picture services are optional. Without any key the role uses the libretro thumbnails. |
 | 11 | Proposal | The content policy names no foreign host. It blocks the release check in the browser, before a request leaves it. |

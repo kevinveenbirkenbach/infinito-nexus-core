@@ -1,5 +1,6 @@
 ---
 application_id: "web-app-romm"
+entity_name: "{{ application_id | entity_name }}"
 
 ROMM_CONTAINER: "{{ lookup('config', application_id, 'services.romm.name') }}"
 ROMM_URL: "{{ lookup('tls', application_id, 'url.origin') }}"

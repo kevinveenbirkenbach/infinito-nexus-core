@@ -1,0 +1,115 @@
+# RomM
+
+## Description
+
+[RomM](https://romm.app/) manages a library of retro games, shows them with pictures and plays them in the browser.
+This role deploys the official `rommapp/romm` image behind the reverse proxy of the platform, with sign-in through the platform.
+
+## Overview
+
+The operator names one folder that holds the games.
+RomM reads that folder, looks up a picture for every game and starts a game with one click, without anything to install.
+The same folder can feed a console menu on a projector, so no game is copied twice.
+
+RomM uses the shared MariaDB and the shared Redis of the platform.
+The role ships no game and no firmware, and it names no source for either.
+
+## Features
+
+- **Play in the browser:** EmulatorJS runs most systems, Ruffle runs Flash, js-dos runs Windows 3.x and 9x, FAKE-08 runs PICO-8 and EasyRPG runs RPG Maker games. Every player loads from the own server.
+- **One library folder:** `services.romm.library.root` names the folder on the host, read-only for RomM unless `services.romm.library.uploads` is `true`.
+- **Automatic scan:** RomM watches the folder and scans it after a change, and it scans the whole library once per night.
+- **Pictures without a key:** The server fetches covers from the libretro thumbnails by file name. Optional keys add better pictures.
+- **Own save games per person:** Saves and save states live in the volume `romm_saves`, which the volume backup covers.
+- **Roles from the platform:** The groups `player`, `editor` and `administrator` decide who gets in and what they may do.
+- **Readable refusal:** A person without a role sees a page that says so and links to the access request.
+
+## Library
+
+The role mounts `<root>/roms` and nothing else of the folder.
+The deploy stops when `<root>/roms` does not exist, so an unmounted drive never looks like an empty library.
+
+```yaml
+applications:
+  web-app-romm:
+    services:
+      romm:
+        library:
+          root: /srv/games
+          uploads: false
+```
+
+| Path | Used by |
+| --- | --- |
+| `<root>/roms/<platform>/<file>` | RomM and the console menu |
+| `<root>/saves` | the console menu only |
+
+RomM keeps its own saves in the volume `romm_saves`, because it stores them per account under encoded folder names that no console menu reads.
+Without a `root` the library is the named volume `romm_library`, which only an upload can fill.
+The volume backup covers `romm_library`, but not a folder on the host.
+
+### Platform folders
+
+The folder names are the platform names of RomM.
+A console menu that shares the library MUST use the same names.
+
+| Player | Folders |
+| --- | --- |
+| EmulatorJS, Nintendo | `nes` `famicom` `fds` `snes` `sfam` `n64` `gb` `gbc` `gba` `nds` `nintendo-dsi` `virtualboy` |
+| EmulatorJS, Sega | `sms` `gamegear` `genesis` `segacd` `sega32` `saturn` |
+| EmulatorJS, Sony | `psx` `psp` |
+| EmulatorJS, Atari | `atari2600` `atari5200` `atari7800` `lynx` `jaguar` |
+| EmulatorJS, NEC | `tg16` `turbografx-cd` `supergrafx` `pc-fx` |
+| EmulatorJS, SNK | `neogeoaes` `neogeomvs` `neo-geo-pocket` `neo-geo-pocket-color` |
+| EmulatorJS, Bandai | `wonderswan` `swancrystal` `wonderswan-color` |
+| EmulatorJS, arcade | `arcade` `mame` `fbneo` `fba` |
+| EmulatorJS, home computers | `amiga` `amiga-cd32` `acpc` `c64` `c128` `c-plus-4` `cpet` `vic-20` `zxs` `dos` |
+| EmulatorJS, other | `3do` `colecovision` `doom` `philips-cd-i` |
+| Ruffle | `flash` `browser` |
+| js-dos | `win3x` `win9x` |
+| FAKE-08 | `pico` |
+| EasyRPG | `rpg-maker` |
+
+Some systems start only with a firmware file.
+The role mounts no firmware folder.
+
+## Sign-in and roles
+
+| Role | Rights in RomM |
+| --- | --- |
+| `player` | see the library, play, keep own saves |
+| `editor` | the rights of a player, and correct names and pictures and add games when uploads are on |
+| `administrator` | everything, including the scan by hand and the settings |
+
+RomM creates no account at sign-in.
+The hook [files/python/rbac_sync.py](./files/python/rbac_sync.py) of [sys-ctl-mtn-rbac-sync](../sys-ctl-mtn-rbac-sync/) creates the account of every member of a role group, gives it the rights of the role and disables every other account.
+It runs at every deploy and on the timer of that role, so a new member waits for the next run.
+The email address identifies a person, so every member needs one that no other member uses.
+The hook reports a member without such an address and creates no account for that member.
+
+**Login methods:** `services.romm.login.method` declares `sso` and `native`.
+While `native` is off, RomM sends every visitor straight to the sign-in of the platform.
+The hook also removes the password of every account except the local administrator.
+
+**Break-glass path:** while single sign-on is on, the local administrator is the separate account `romm-breakglass`.
+It signs in at `/login?bypass_autologin=true` with its password when the sign-in of the platform is unavailable.
+While single sign-on is off, the local administrator is the platform administrator.
+[files/shell/start.sh](./files/shell/start.sh) creates the account before the web server listens.
+
+## Picture services
+
+Every key is an optional secret of the role, and an empty one switches its service off.
+
+| Service | Secrets |
+| --- | --- |
+| IGDB | `igdb_client_id`, `igdb_client_secret` |
+| SteamGridDB | `steamgriddb_api_key` |
+| MobyGames | `mobygames_api_key` |
+| ScreenScraper | `screenscraper_user`, `screenscraper_password` |
+| RetroAchievements | `retroachievements_api_key` |
+
+## Further resources
+
+- [RomM documentation](https://docs.romm.app/)
+- [RomM source code](https://github.com/rommapp/romm)
+- [EmulatorJS](https://emulatorjs.org/)
