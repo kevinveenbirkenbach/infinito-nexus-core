@@ -16,6 +16,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from utils.cache.files import PROJECT_ROOT
 from utils.roles.devices import get_role_requires_devices
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.roles.meta_lookup import (
@@ -271,6 +272,20 @@ class TestMetaLookup(unittest.TestCase):
         )
         with self.assertRaises(MetaServicesShapeError):
             get_role_skip(role_dir, role_name="web-app-broken")
+
+
+class TestControlRoleLifecycle(unittest.TestCase):
+    def test_every_shipped_control_role_resolves_its_lifecycle(self) -> None:
+        roles = [
+            path
+            for path in sorted((PROJECT_ROOT / "roles").glob("*-ctl-*"))
+            if (path / ROLE_FILE_META_SERVICES).is_file()
+        ]
+        self.assertGreater(len(roles), 20)
+        self.assertEqual(
+            [],
+            [path.name for path in roles if get_role_lifecycle(path) is None],
+        )
 
 
 class TestRoleArchitectures(unittest.TestCase):
