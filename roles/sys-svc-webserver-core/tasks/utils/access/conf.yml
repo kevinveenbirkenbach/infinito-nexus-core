@@ -12,12 +12,37 @@
 - name: "🔎 Read the live subnets before the access classes render"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/access/live_subnets.yml') }}"
 
+- name: "🔎 Read the class guards of the vhosts on disk"
+  ansible.builtin.command:
+    argv:
+      - grep
+      - -rhoE
+      - 'if \(\$access_[a-z][a-z0-9_]* = 0\)'
+      - "{{ lookup('nginx', 'directories.configuration.servers') }}"
+  register: access_vhost_guards
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: IS_STACK_HOST | bool
+
 - name: "🧮 Render the access classification of every class"
   stack_host_template:
     src: "roles/sys-svc-webserver-core/templates/access.conf.j2"
     dest: "{{ [lookup('nginx', 'directories.configuration.maps'), 'access.conf'] | path_join }}"
     mode: "0644"
-  register: access_conf_render
+
+- name: "🔎 Compare access.conf with the one OpenResty last loaded"
+  ansible.builtin.command:
+    argv:
+      - sha256sum
+      - --check
+      - --status
+      - "{{ [lookup('nginx', 'directories.configuration.maps'), 'access.conf.loaded'] | path_join }}"
+  register: access_conf_loaded
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: IS_STACK_HOST | bool
 
 - name: "♻️ Reload OpenResty on the host that got the new access.conf"
   ansible.builtin.shell: >-
@@ -30,7 +55,7 @@
   failed_when: false
   when:
     - IS_STACK_HOST | bool
-    - access_conf_render is changed
+    - access_conf_loaded.rc != 0
 
 - name: "🚫 Refuse a new access.conf the OpenResty here did not load"
   ansible.builtin.assert:
@@ -44,3 +69,12 @@
       In swarm the OpenResty task must run on the node the fronts render on.
     quiet: true
   when: access_conf_reload.rc is defined
+
+- name: "📌 Record the access.conf OpenResty loaded"
+  ansible.builtin.shell: sha256sum {{ access_conf_path | quote }} > {{ (access_conf_path ~ '.loaded') | quote }}
+  vars:
+    access_conf_path: "{{ [lookup('nginx', 'directories.configuration.maps'), 'access.conf'] | path_join }}"
+  changed_when: true
+  when:
+    - access_conf_reload.rc is defined
+    - access_conf_reload.rc == 0

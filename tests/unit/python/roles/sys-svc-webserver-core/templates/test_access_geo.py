@@ -6,7 +6,7 @@ from ipaddress import ip_address, ip_network
 
 from jinja2.nativetypes import NativeEnvironment
 
-from tests.utils.nginx_access import SOURCES, classes_lookup, render
+from tests.utils.nginx_access import SOURCES, classes_lookup, render, stub_lookup
 from utils import PROJECT_ROOT
 from utils.access.classes import operator_sources
 from utils.access.edge import DEFAULTS_FILE
@@ -15,6 +15,8 @@ from utils.cache.yaml import load_yaml_any
 from utils.meta.port_bands import NETWORKS_FILE
 
 TEMPLATE = "roles/sys-svc-webserver-core/templates/access.conf.j2"
+RENDER_TASKS = PROJECT_ROOT / "roles/sys-svc-webserver-core/tasks/utils/access/conf.yml"
+GUARDED_LOCATION = "roles/sys-svc-proxy/templates/location/html.conf.j2"
 ACCESS_VARS = load_yaml_any(str(DEFAULTS_FILE))
 LOOPBACK_IPV4 = load_yaml_any(str(NETWORKS_FILE))["NETWORK_LOOPBACK_IPV4"]
 ONION_PORT = 16599
@@ -76,11 +78,27 @@ def reachable_only_from_the_node(listen: str, arrivals: list[str]) -> bool:
     )
 
 
+def guards_on_disk(vhost: str) -> dict[str, list[str]]:
+    """
+    Args:
+        vhost: the text of a vhost an earlier deploy left on the edge.
+
+    Returns:
+        What the role's own search over the vhosts registers for it.
+    """
+    for task in load_yaml_any(str(RENDER_TASKS)):
+        if task.get("register") == "access_vhost_guards":
+            pattern = task["ansible.builtin.command"]["argv"][2]
+            return {"stdout_lines": re.findall(pattern, vhost)}
+    return {"stdout_lines": []}
+
+
 def rendered(
     overrides=None,
     onion_enabled=True,
     arrivals=(f"{LOOPBACK}/32",),
     play_onion_enabled=None,
+    vhost="",
 ) -> str:
     """
     Args:
@@ -89,6 +107,7 @@ def rendered(
         arrivals: ``ACCESS_ONION_ARRIVALS`` of the edge host.
         play_onion_enabled: ``ACCESS_ONION_ENABLED`` of the play host, the
             edge's value when None.
+        vhost: the vhost an earlier deploy left on the edge.
     """
     sources = {**SOURCES, **OFFICE}
     answers = classes_lookup(CLASSES, sources)
@@ -112,6 +131,7 @@ def rendered(
         ACCESS_ONION_ENABLED=own,
         ACCESS_ONION_PORT=ONION_PORT,
         ACCESS_ONION_ARRIVALS=[] if own != onion_enabled else list(arrivals),
+        access_vhost_guards=guards_on_disk(vhost),
     )
 
 
@@ -193,6 +213,25 @@ class TestAccessGeo(unittest.TestCase):
         self.assertEqual(classify(text, "internal", "10.100.4.2", WEB_PORT), 1)
         self.assertEqual(classify(text, "internal", "192.168.101.3", WEB_PORT), 1)
         self.assertEqual(classify(text, "office_only", "10.208.9.9", WEB_PORT), 1)
+
+    def test_a_dropped_class_an_old_vhost_names_stays_defined_and_closed(self) -> None:
+        guarded = [
+            render(
+                GUARDED_LOCATION,
+                stub_lookup(),
+                location=f"^~ /{name}/",
+                access_class=name,
+                sso_proxy_enabled=False,
+            )
+            for name in ("ops", "internal")
+        ]
+        text = rendered(vhost="\n".join([*guarded, "set $access_token $cookie_t;"]))
+        found = blocks(text)
+        self.assertIn("access_ops", found, "nginx refuses a vhost naming it")
+        self.assertEqual({value for _, value in found["access_ops"][2]}, {"0"})
+        self.assertNotIn("access_token", found)
+        self.assertEqual(text.count("$access_internal {"), 1)
+        self.assertEqual(classify(text, "internal", "10.100.4.2", WEB_PORT), 1)
 
     def test_lan_and_docker_never_admit_an_onion_visitor(self) -> None:
         text = rendered()
