@@ -71,8 +71,9 @@
       applications.svc-ai-litellm.services.litellm.remote_models, which nothing
       reads any more: the remote models live in
       roles/svc-ai-litellm/meta/models.yml. Move each entry to
-      applications.svc-ai-litellm.models.<key>, drop a shipped model with
-      '<key>: null' and delete the list; docs/contributing/design/role/models.md
+      applications.svc-ai-litellm.models.<key> with 'kind: remote' and a
+      'purpose' such as chat, drop a shipped model with '<key>: null' and
+      delete the list; docs/contributing/design/role/models.md
       describes the keys.
   when: (lookup('config', application_id, 'services.litellm.remote_models', '') | string | length) > 0
 

@@ -154,15 +154,23 @@ Remote declarations may set an explicit `api_base`. Such entries must also set
 `traits.local` to a boolean: a remote URL must not be inferred to be a local
 backend just because it has an explicit endpoint.
 
-For OpenRouter's own router IDs, use the OpenAI-compatible transport:
+For OpenRouter's own router IDs, use the OpenAI-compatible transport. An entry
+without a known `kind` fails the deploy, and only `purpose: chat` publishes a
+chat route:
 
 ```yaml
-- alias: openrouter/free
-  model: openai/openrouter/free
-  provider: openrouter
-  api_base: https://openrouter.ai/api/v1 # nocheck: url
-  traits:
-    local: false
+applications:
+  svc-ai-litellm:
+    models:
+      openrouter-free:
+        kind: remote
+        purpose: chat
+        alias: openrouter/free
+        model: openai/openrouter/free
+        provider: openrouter
+        api_base: https://openrouter.ai/api/v1 # nocheck: url
+        traits:
+          local: false
 ```
 
 LiteLLM 1.77.7 resolves the provider before translating Messages requests and
