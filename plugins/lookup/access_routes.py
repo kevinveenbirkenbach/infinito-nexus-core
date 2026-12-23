@@ -8,7 +8,7 @@ from ansible.plugins.lookup import LookupBase
 
 from plugins.lookup.access_classes import collect_classes
 from utils.access.edge import edge_routes
-from utils.access.routes import vhost_plan
+from utils.access.routes import CLASS, vhost_plan, vhost_routes
 from utils.access.variables import rendered
 
 
@@ -28,19 +28,23 @@ class LookupModule(LookupBase):
         routes = lookup_loader.get(
             "config", loader=self._loader, templar=self._templar
         ).run([application_id, "routes", {}], variables=variables)[0]
-        any_classes = [
-            name
-            for name, geo in collect_classes(self, variables).items()
-            if geo.admits_any
-        ]
+        effective = rendered(
+            self._templar,
+            edge_routes(variables, application_id, routes, self._templar),
+        )
+        vhost_key = str(vhost or "") or None
+        classes = collect_classes(self, variables)
+        for route in vhost_routes(effective, vhost_key):
+            if route[CLASS] not in classes:
+                raise AnsibleError(
+                    f"access_routes: {application_id}: route {route['name']!r} names "
+                    f"unknown class {route[CLASS]!r}"
+                )
         return [
             vhost_plan(
-                rendered(
-                    self._templar,
-                    edge_routes(variables, application_id, routes, self._templar),
-                ),
-                str(vhost or "") or None,
-                any_classes,
+                effective,
+                vhost_key,
+                [name for name, geo in classes.items() if geo.admits_any],
                 bool(kwargs.get("redirect", False)),
             )
         ]
