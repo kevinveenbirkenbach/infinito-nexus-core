@@ -5,6 +5,7 @@ table inet {{ FIREWALL_TABLE }} {
   set api_{{ family }} {
     type {{ family }}_addr
     flags interval
+    auto-merge
 {% if INCUS_API_SOURCES[family] | length > 0 %}
     elements = { {{ INCUS_API_SOURCES[family] | join(', ') }} }
 {% endif %}

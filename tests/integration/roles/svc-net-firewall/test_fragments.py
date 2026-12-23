@@ -35,6 +35,7 @@ from jinja2.nativetypes import NativeEnvironment
 
 from plugins.filter.api_listener import api_listener_port, api_listener_sources
 from plugins.filter.swarm_ingress_guard import (
+    swarm_access_ports,
     swarm_ingress_published,
     swarm_node_addresses,
 )
@@ -42,7 +43,11 @@ from utils.cache.files import iter_project_files, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.networks.tor_egress import plan as tor_egress_plan
 from utils.networks.wireguard_provider import plan as wireguard_provider_plan
-from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import (
+    ROLE_FILE_META_ROUTES,
+    ROLE_FILE_META_SERVICES,
+    ROLE_FILE_VARS_MAIN,
+)
 
 from . import PROJECT_ROOT
 
@@ -93,9 +98,10 @@ def _incus_variables() -> dict:
     """
     Returns:
         The incus fragment's inputs: the role's own network, workspace,
-        listen and private range declaration, one stand-in API source per
-        family shaped by the shared ``api_listener_sources`` filter, and one
-        stand-in instance with a LAN grant.
+        listen and private range declaration, stand-in API sources per family
+        shaped by the shared ``api_listener_sources`` filter, one of them
+        inside the range of another, and one stand-in instance with a LAN
+        grant.
     """
     role = PROJECT_ROOT / "roles" / "svc-virt-incus"
     incus = load_yaml_any(str(role / ROLE_FILE_META_SERVICES))["incus"]
@@ -117,7 +123,8 @@ def _incus_variables() -> dict:
             "INCUS_INSTANCE_PRIVATE_RANGES"
         ],
         "INCUS_API_SOURCES": api_listener_sources(
-            ["192.0.2.7", "2001:db8::7"], "services.incus.api.allowed_sources"
+            ["192.168.0.0/16", "2001:db8::7", "192.168.244.10"],
+            "services.incus.api.allowed_sources",
         ),
         "INCUS_API_PORT": api_listener_port(
             incus["api"]["listen"], "services.incus.api.listen"
@@ -198,6 +205,36 @@ def _wireguard_variables() -> dict:
     }
 
 
+def _access_ports() -> list[dict]:
+    """
+    Returns:
+        The guarded access ports of the gateway role, for a class whose
+        sources lie inside each other: the mesh and the docker pool are part
+        of the private ranges ``lan`` stands for.
+    """
+    role = PROJECT_ROOT / "roles" / "svc-ai-litellm"
+    return swarm_access_ports(
+        {
+            "svc-ai-litellm": {
+                "services": load_yaml_any(str(role / ROLE_FILE_META_SERVICES)),
+                "routes": load_yaml_any(str(role / ROLE_FILE_META_ROUTES)),
+            }
+        },
+        {
+            "any": ["0.0.0.0/0", "::/0"],
+            "mesh": ["10.100.0.0/16"],
+            "docker": ["10.208.0.0/24"],
+            "lan": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+            "tor": [],
+        },
+        {
+            "public": ["any"],
+            "internal": ["mesh", "docker", "lan"],
+            "administrator": ["any"],
+        },
+    )
+
+
 COMMON = {
     "FIREWALL_TABLE": TABLE,
     "TOR_EGRESS_CLIENT_CIDRS": ["127.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
@@ -227,9 +264,7 @@ COMMON = {
     ),
     "SWARM_INGRESS_PEER_ADDRESSES": swarm_node_addresses(["10.0.0.2"]),
     "SWARM_ONION_GUARDED_PORTS": [389, 3306],
-    "SWARM_ACCESS_PORTS": [
-        {"protocol": "tcp", "port": 8081, "ipv4": ["10.100.0.0/16"], "ipv6": []}
-    ],
+    "SWARM_ACCESS_PORTS": _access_ports(),
     **_incus_variables(),
     **_proxmox_variables(),
     **_wireguard_variables(),
