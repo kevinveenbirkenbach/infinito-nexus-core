@@ -12,6 +12,7 @@ from utils.update.models.bump import (
     Answer,
     Bump,
     bumped,
+    is_snapshot,
     numbers,
     same_major,
     semver_of,
@@ -66,7 +67,7 @@ def successors(
     Returns:
         Every registry id newer than *key* of the same provider, mode and
         family (the id with its numbers masked), not retiring itself, oldest
-        first. A dated snapshot masks differently and never qualifies.
+        first. A dated snapshot qualifies only when *key* is one.
     """
     found = [
         name
@@ -76,6 +77,7 @@ def successors(
         and entry.get("mode") == mode
         and template(name) == template(key)
         and numbers(name) > numbers(key)
+        and is_snapshot(name) <= is_snapshot(key)
         and retiring(entry, today) is None
     ]
     return sorted(found, key=numbers)
