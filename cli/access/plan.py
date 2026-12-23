@@ -11,12 +11,26 @@ from utils.access.classes import (
 )
 from utils.access.edge import role_routes
 from utils.access.routes import CLASS, PATHS, PORTS
-from utils.access.sources import BUILTIN_SOURCES, DOCKER, TOR, builtin_sources
+from utils.access.sources import (
+    BUILTIN_SOURCES,
+    DOCKER,
+    LAN,
+    MESH,
+    TOR,
+    builtin_sources,
+)
 from utils.cache.yaml import load_yaml_any
 from utils.meta.port_bands import NETWORKS_FILE
 from utils.roles.mapping import ROLE_FILE_META_ROUTES
 
-from .model import AccessRefusedError, AccessState
+from .model import (
+    DOCKER_KEY,
+    LAN_KEY,
+    MESH_KEYS,
+    NETWORK_KEYS,
+    AccessRefusedError,
+    AccessState,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -194,23 +208,37 @@ def set_route(
     return changed
 
 
-def static_sources(state: AccessState) -> dict[str, list[str]]:
+def static_sources(state: AccessState) -> tuple[dict[str, list[str]], set[str]]:
     """
     Args:
         state: the access state.
 
     Returns:
-        Every source with the CIDRs the inventory alone determines.
+        Every source with the CIDRs the inventory alone determines, and the
+        sources of which only a deploy knows every CIDR.
     """
-    networks = load_yaml_any(str(NETWORKS_FILE))
-    builtin = builtin_sources(
-        mesh_ranges=[networks["NETWORK_MESH_POOL"]],
-        private_cidrs=networks["NETWORK_PRIVATE_CIDRS"],
-        role_subnets=[],
-        docker_address_pools=networks["NETWORK_DOCKER_ADDRESS_POOLS"],
-        live_subnets=[],
-    )
-    return {**builtin, **state.sources}
+    networks = {**load_yaml_any(str(NETWORKS_FILE)), **state.networks}
+    mesh = next(networks[key] for key in MESH_KEYS if networks.get(key))
+    ranges = {
+        MESH: [mesh] if isinstance(mesh, str) else mesh,
+        LAN: networks[LAN_KEY],
+        DOCKER: networks[DOCKER_KEY],
+    }
+    templated = {name for name, value in ranges.items() if "{{" in str(value)}
+    literal = {name: [] if name in templated else ranges[name] for name in ranges}
+    try:
+        builtin = builtin_sources(
+            mesh_ranges=literal[MESH],
+            private_cidrs=literal[LAN],
+            role_subnets=[],
+            docker_address_pools=literal[DOCKER],
+            live_subnets=[],
+        )
+    except (ValueError, TypeError, AttributeError) as error:
+        raise AccessRefusedError(
+            f"one of {', '.join(NETWORK_KEYS)} holds no valid range: {error}"
+        ) from error
+    return {**builtin, **state.sources}, templated | {DOCKER}
 
 
 def show_lines(state: AccessState, role: str | None, roles_dir: Path) -> list[str]:
@@ -220,11 +248,12 @@ def show_lines(state: AccessState, role: str | None, roles_dir: Path) -> list[st
         role: only the routes of this role, or every role when None.
         roles_dir: the roles tree whose ``meta/routes.yml`` declare routes.
     """
-    sources = static_sources(state)
+    sources, deferred = static_sources(state)
     lines = []
     for klass, members in state.classes.items():
         cidrs = [cidr for member in members for cidr in sources.get(member, [])]
-        suffix = (" (+ docker read at deploy)" if DOCKER in members else "") + (
+        late = ", ".join(member for member in members if member in deferred)
+        suffix = (f" (+ {late} read at deploy)" if late else "") + (
             " (+ onion listener)" if TOR in members else ""
         )
         lines.append(

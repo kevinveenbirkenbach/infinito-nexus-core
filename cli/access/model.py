@@ -2,11 +2,16 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
+from typing import Any
 
 from utils.access.edge import CLASSES_KEY, DEFAULTS_FILE
 from utils.cache.yaml import load_yaml_any
 
 EDGE_GROUP = "svc-prx-openresty"
+MESH_KEYS = ("WIREGUARD_SUBNET_POOLS", "WIREGUARD_SUBNET_POOL", "NETWORK_MESH_POOL")
+LAN_KEY = "NETWORK_PRIVATE_CIDRS"
+DOCKER_KEY = "NETWORK_DOCKER_ADDRESS_POOLS"
+NETWORK_KEYS = (*MESH_KEYS, LAN_KEY, DOCKER_KEY)
 
 
 class AccessRefusedError(ValueError):
@@ -24,6 +29,7 @@ class AccessState:
             override.
         inherited_applications: the edge hosts whose ``applications`` another
             inventory level decides while their host_vars hold none.
+        networks: the network variables of the edge host that the inventory sets.
     """
 
     sources: dict[str, list[str]] = field(default_factory=dict)
@@ -31,6 +37,7 @@ class AccessState:
     routes: dict[str, dict[str, str]] = field(default_factory=dict)
     ports: dict[str, dict[str, dict[str, str]]] = field(default_factory=dict)
     inherited_applications: tuple[str, ...] = ()
+    networks: dict[str, Any] = field(default_factory=dict)
 
     def copy(self) -> AccessState:
         return copy.deepcopy(self)
