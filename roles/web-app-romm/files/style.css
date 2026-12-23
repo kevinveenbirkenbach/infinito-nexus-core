@@ -51,6 +51,10 @@ html.r-app .r-auth {
   --r-color-border: color-mix(in srgb, var(--design-on-frame) 35%, transparent);
 }
 
+html.r-app .r-auth :not(form) > .r-button--outlined .r-button__prepend {
+  display: none;
+}
+
 html.r-app .r-auth .r-login-form__forgot a {
   color: var(--design-on-frame);
 }
