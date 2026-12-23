@@ -6,6 +6,9 @@ from typing import Any
 
 SELF_RESOLVE_ADDRESS = "127.0.0.1"
 ENTRY_KEYS = frozenset({"ip", "names"})
+LOOPBACK_NAMES = frozenset(
+    {"localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback"}
+)
 
 
 def _is_host_name(name: Any) -> bool:
@@ -50,6 +53,11 @@ def entry_errors_at(index: int, entry: Any) -> list[str]:
         f"{where}.names[{position}] {name!r} is no host name"
         for position, name in enumerate(names)
         if not _is_host_name(name)
+    )
+    errors.extend(
+        f"{where}.names[{position}] {name!r} always means the host itself"
+        for position, name in enumerate(names)
+        if str(name).lower().rstrip(".") in LOOPBACK_NAMES
     )
     return errors
 
