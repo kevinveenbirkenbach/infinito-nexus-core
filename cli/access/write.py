@@ -12,6 +12,7 @@ from cli.administration.inventory.ruamel_io import (
 from utils.access.edge import APPLICATIONS_KEY, CLASSES_KEY, SOURCES_KEY
 from utils.access.routes import CLASS, PATHS, ROUTES_KEY
 
+from .comments import set_lists
 from .model import AccessRefusedError, AccessState
 
 if TYPE_CHECKING:
@@ -30,17 +31,10 @@ def apply_state(document: Any, before: AccessState, after: AccessState) -> bool:
     """
     changed = False
     if after.sources != before.sources:
-        if after.sources:
-            document[SOURCES_KEY] = {
-                name: list(cidrs) for name, cidrs in after.sources.items()
-            }
-        else:
-            document.pop(SOURCES_KEY, None)
+        set_lists(document, SOURCES_KEY, after.sources)
         changed = True
     if after.classes != before.classes:
-        document[CLASSES_KEY] = {
-            name: list(members) for name, members in after.classes.items()
-        }
+        set_lists(document, CLASSES_KEY, after.classes)
         changed = True
     for role, overrides in after.routes.items():
         for name, klass in overrides.items():
