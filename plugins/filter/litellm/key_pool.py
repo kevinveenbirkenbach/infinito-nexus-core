@@ -86,35 +86,41 @@ def litellm_key_probes(models, key_plan):
     ]
 
 
-def litellm_key_retry_policies(models, key_counts):
+def litellm_key_retry_policies(models, key_counts, key_plan):
     """LiteLLM ``model_group_retry_policy`` for every alias of a pooled provider.
 
     Args:
         models: remote model declarations the gateway serves.
         key_counts: provider -> number of keys in its pool.
+        key_plan: provider -> keys as ``litellm_key_plan`` returns them; an
+            ``order`` ranks them.
 
     Returns:
         alias -> retries per exception type for each alias whose provider holds
         more than one key, one fewer than its keys so a request can reach every
         other key once. A 400 such as Anthropic's "credit balance is too low"
         is not retried by LiteLLM without ``BadRequestErrorRetries``; with it,
-        each retry skips the deployment that already answered 400. A content
-        policy refusal is a 400 that every key repeats, so it is not retried.
-        Aliases of single-key providers get no entry.
+        each retry skips the deployment that already answered 400. A ranked
+        pool gets an explicit 0: LiteLLM moves to the next ``order`` by itself,
+        and each retry would ask a key of the same rank again. A content policy
+        refusal is a 400 that every key repeats, so it is not retried. Aliases
+        of single-key providers get no entry.
     """
-    pools = {}
+    retries = {}
     for model in models:
-        count = key_counts.get(model["provider"], 0)
+        provider, alias = model["provider"], model["alias"]
+        count = key_counts.get(provider, 0)
         if count > 1:
-            pools[model["alias"]] = max(count, pools.get(model["alias"], 0))
+            ranked = any("order" in key for key in key_plan.get(provider, []))
+            retries[alias] = max(0 if ranked else count - 1, retries.get(alias, 0))
     return {
         alias: {
-            "BadRequestErrorRetries": count - 1,
-            "AuthenticationErrorRetries": count - 1,
-            "RateLimitErrorRetries": count - 1,
+            "BadRequestErrorRetries": count,
+            "AuthenticationErrorRetries": count,
+            "RateLimitErrorRetries": count,
             "ContentPolicyViolationErrorRetries": 0,
         }
-        for alias, count in pools.items()
+        for alias, count in retries.items()
     }
 
 

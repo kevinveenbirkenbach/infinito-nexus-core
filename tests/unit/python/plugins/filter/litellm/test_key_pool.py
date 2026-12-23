@@ -147,17 +147,38 @@ class TestSingleKeyParamsUnchanged(unittest.TestCase):
         )
 
 
+UNRANKED = {
+    "anthropic": [{"index": index} for index in range(3)],
+    "openrouter": [{"index": 0}],
+}
+
+
 class TestRetryPolicies(unittest.TestCase):
     def test_only_aliases_of_a_pooled_provider_get_a_policy(self) -> None:
         policies = litellm_key_retry_policies(
-            [CLAUDE, ROUTED], {"anthropic": 3, "openrouter": 1}
+            [CLAUDE, ROUTED], {"anthropic": 3, "openrouter": 1}, UNRANKED
         )
         self.assertEqual(set(policies), {CLAUDE["alias"]})
         self.assertEqual(policies[CLAUDE["alias"]]["BadRequestErrorRetries"], 2)
 
+    def test_a_ranked_pool_asks_no_key_twice(self) -> None:
+        ranked = {
+            "anthropic": [{"index": index, "order": index + 1} for index in range(3)]
+        }
+        policies = litellm_key_retry_policies([CLAUDE], {"anthropic": 3}, ranked)
+        self.assertEqual(set(policies[CLAUDE["alias"]].values()), {0})
+        self.assertEqual(
+            litellm_key_retry_policies(
+                [CLAUDE], {"anthropic": 1}, {"anthropic": ranked["anthropic"][:1]}
+            ),
+            {},
+        )
+
     def test_a_content_policy_refusal_is_not_replayed_on_another_key(self) -> None:
-        policy = litellm_key_retry_policies([CLAUDE], {"anthropic": 3})[CLAUDE["alias"]]
-        self.assertEqual(policy["ContentPolicyViolationErrorRetries"], 0)
+        policy = litellm_key_retry_policies([CLAUDE], {"anthropic": 3}, UNRANKED)
+        self.assertEqual(
+            policy[CLAUDE["alias"]]["ContentPolicyViolationErrorRetries"], 0
+        )
 
     def test_an_alias_served_twice_by_single_key_providers_gets_no_policy(
         self,
@@ -170,7 +191,7 @@ class TestRetryPolicies(unittest.TestCase):
         self.assertEqual([route["alias"] for route in routes], [CLAUDE["alias"]] * 3)
         self.assertEqual(
             litellm_key_retry_policies(
-                [CLAUDE, twin], {"anthropic": 1, "openrouter": 1}
+                [CLAUDE, twin], {"anthropic": 1, "openrouter": 1}, UNRANKED
             ),
             {},
         )

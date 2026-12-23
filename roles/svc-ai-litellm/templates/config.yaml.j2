@@ -9,7 +9,7 @@
       mock_provider=AI_MOCK_PROVIDER,
       key_plan=LITELLM_KEY_PLAN,
       router_alias=LITELLM_ROUTER_ALIAS) %}
-{% set _key_retries = LITELLM_REMOTE_MODELS | selectattr('provider', 'in', LITELLM_SERVED_PROVIDERS) | list | litellm_key_retry_policies(LITELLM_PROVIDER_KEY_COUNTS) %}
+{% set _key_retries = LITELLM_REMOTE_MODELS | selectattr('provider', 'in', LITELLM_SERVED_PROVIDERS) | list | litellm_key_retry_policies(LITELLM_PROVIDER_KEY_COUNTS, LITELLM_KEY_PLAN) %}
 {% set _served = LITELLM_REMOTE_MODELS | selectattr('provider', 'in', LITELLM_SERVED_PROVIDERS) | list %}
 {% set _routed = _routes | map(attribute='alias') | unique | list %}
 {% set _remote = _served | map(attribute='alias') | list %}
