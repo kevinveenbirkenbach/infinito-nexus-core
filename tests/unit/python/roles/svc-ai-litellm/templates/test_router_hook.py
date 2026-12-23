@@ -464,6 +464,11 @@ class TestEligible(HookCase, unittest.TestCase):
         for index, entry in enumerate(pooled):
             entry["litellm_params"]["api_key"] = f"os.environ/X_API_KEY_{index}"
         self.assertEqual(self.aliases([*pooled, local("ok")]), ["pooled", "ok"])
+        for index, entry in enumerate(pooled):
+            entry["litellm_params"].update(
+                order=index + 1, max_budget=10.0 * index, budget_duration=f"{index}d"
+            )
+        self.assertEqual(self.aliases([*pooled, local("ok")]), ["pooled", "ok"])
 
     def test_a_local_and_a_remote_backend_under_one_alias_both_survive(
         self,
