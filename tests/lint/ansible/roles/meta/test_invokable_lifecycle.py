@@ -16,6 +16,7 @@ from __future__ import annotations
 import unittest
 from typing import TYPE_CHECKING
 
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.roles.meta_lookup import get_role_lifecycle
 from utils.roles.validation.invokable import (
     _get_invokable_paths,
@@ -58,6 +59,18 @@ class TestInvokableRolesHaveLifecycle(unittest.TestCase):
                 "in meta/services.yml (lifecycle-filtered deploy tooling "
                 "will silently drop them):\n" + details
             )
+
+    def test_control_roles_resolve_their_lifecycle(self) -> None:
+        roles = [
+            path
+            for path in sorted((PROJECT_ROOT / "roles").glob("*-ctl-*"))
+            if (path / ROLE_FILE_META_SERVICES).is_file()
+        ]
+        self.assertGreater(len(roles), 20)
+        self.assertEqual(
+            [],
+            [path.name for path in roles if get_role_lifecycle(path) is None],
+        )
 
 
 if __name__ == "__main__":

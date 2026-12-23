@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import unittest
-from unittest import mock
+import unittest.mock as mock
 
 from ._vault_mirror_fakes import SEED, URL, USER, FakeStore, FakeVault, entry, load
 
