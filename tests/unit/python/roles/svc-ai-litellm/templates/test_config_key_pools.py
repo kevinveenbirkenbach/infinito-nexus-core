@@ -165,6 +165,34 @@ class TestQuotaRouting(unittest.TestCase):
             fallbacks(config)[SONNET], [SHARED["alias"], "openrouter/auto"]
         )
 
+    def test_only_an_alias_with_an_alternative_may_rest(self) -> None:
+        speech = {
+            "alias": "tts-1",
+            "mode": "audio_speech",
+            "params": {"model": "openai/tts-1", "api_base": "http://speech:8000/v1"},
+        }
+        config = render(
+            ollama=[SHARED],
+            keys={"anthropic": KEYS[0], "openrouter": "sk-or-fixture"},
+            audio_routes=[speech],
+        )
+        cooldowns = {
+            entry["model_name"]: entry["litellm_params"].get("cooldown_time")
+            for entry in config["model_list"]
+        }
+        for alias in (SHARED["alias"], "openrouter/auto", "tts-1"):
+            with self.subTest(alias=alias):
+                self.assertEqual(
+                    cooldowns[alias],
+                    0,
+                    "resting the only deployment refuses every consumer",
+                )
+        self.assertIsNone(cooldowns[SONNET])
+
+    def test_every_key_of_a_pool_may_rest_without_a_fallback(self) -> None:
+        params = sonnet(render(keys={"anthropic": KEYS}))
+        self.assertFalse(any("cooldown_time" in p for p in params))
+
     def test_nothing_to_fall_back_to_renders_no_fallbacks(self) -> None:
         config = render(keys={"anthropic": KEYS[0]})
         self.assertNotIn("router_settings", config)
