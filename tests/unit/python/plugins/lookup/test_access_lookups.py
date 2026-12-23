@@ -145,11 +145,16 @@ class TestAccessLookups(unittest.TestCase):
                 "admin": {**KEYCLOAK_ROUTES["paths"]["admin"], "class": "ops"},
             }
         }
-        with self.assertRaises(AnsibleError) as raised:
-            run(access_admits, ["web-app-keycloak", "admin", "docker"], routes=routes)
-        self.assertIn("web-app-keycloak", str(raised.exception))
-        self.assertIn("'admin'", str(raised.exception))
-        self.assertIn("'ops'", str(raised.exception))
+        for module, terms in (
+            (access_admits, ["web-app-keycloak", "admin", "docker"]),
+            (access_routes, ["web-app-keycloak", "default"]),
+        ):
+            with self.subTest(module=module.__name__):
+                with self.assertRaises(AnsibleError) as raised:
+                    run(module, terms, routes=routes)
+                self.assertIn("web-app-keycloak", str(raised.exception))
+                self.assertIn("'admin'", str(raised.exception))
+                self.assertIn("'ops'", str(raised.exception))
 
 
 if __name__ == "__main__":

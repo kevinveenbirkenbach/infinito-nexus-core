@@ -55,6 +55,12 @@
   loop: "{{ svc_ctl_hlth_runtime_shared_outputs.results }}"
   when: item.stat.exists and not item.stat.isdir
 
+# Exception: logrotate fails its whole run when two drop-ins name the same log, and hosts deployed before the role's rename still hold the first one.
+- name: 🗑️ Remove the rotation rule under the role's former name
+  ansible.builtin.file:
+    path: "{{ HEALTH_RUNTIME_LOGROTATE_FORMER_FILE }}"
+    state: absent
+
 - name: 🔁 Rotate the findings log weekly
   ansible.builtin.template: # nocheck: stack-host-template (per-node logrotate drop-in, every node scans itself)
     src: logrotate.j2

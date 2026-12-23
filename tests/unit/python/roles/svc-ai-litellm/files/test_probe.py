@@ -49,7 +49,10 @@ def request(*keys: tuple[str, str]) -> dict:
     return {
         "timeout": 5,
         "probes": PROBES,
-        "keys": [{"env": env, "provider": provider} for env, provider in keys],
+        "keys": [
+            {"env": env, "provider": provider, "resting": None}
+            for env, provider in keys
+        ],
     }
 
 
@@ -65,7 +68,7 @@ class TestKeyProbe(unittest.TestCase):
             request(*((env, "anthropic") for env in environ)), environ, provider.fetch
         )
         self.assertEqual(
-            [verdicts[env] for env in environ],
+            [verdicts[env]["verdict"] for env in environ],
             ["alive", "dead", "dead", "unknown", "unknown", "unknown"],
         )
 
@@ -98,8 +101,20 @@ class TestKeyProbe(unittest.TestCase):
         verdicts = MODULE.probe(
             request(("ANTHROPIC_API_KEY_2", "anthropic")), {}, provider.fetch
         )
-        self.assertEqual(verdicts, {"ANTHROPIC_API_KEY_2": "unknown"})
+        self.assertEqual(verdicts["ANTHROPIC_API_KEY_2"]["verdict"], "unknown")
         self.assertEqual(provider.requests, [])
+
+    def test_a_resting_key_is_asked_for_only_once_it_was_replaced(self) -> None:
+        provider = Provider({"old": 401, "new": 200})
+        asked = request(("ANTHROPIC_API_KEY", "anthropic"))
+        first = MODULE.probe(asked, {"ANTHROPIC_API_KEY": "old"}, provider.fetch)
+        asked["keys"][0]["resting"] = first["ANTHROPIC_API_KEY"]["digest"]
+        self.assertEqual(
+            MODULE.probe(asked, {"ANTHROPIC_API_KEY": "old"}, provider.fetch), {}
+        )
+        self.assertEqual(len(provider.requests), 1)
+        second = MODULE.probe(asked, {"ANTHROPIC_API_KEY": "new"}, provider.fetch)
+        self.assertEqual(second["ANTHROPIC_API_KEY"]["verdict"], "alive")
 
     def test_the_output_names_variables_never_keys(self) -> None:
         stdin = io.StringIO(json.dumps(request(("ANTHROPIC_API_KEY", "anthropic"))))
@@ -112,7 +127,9 @@ class TestKeyProbe(unittest.TestCase):
         ):
             self.assertEqual(MODULE.main(), 0)
         self.assertNotIn(SECRET, stdout.getvalue())
-        self.assertEqual(json.loads(stdout.getvalue()), {"ANTHROPIC_API_KEY": "dead"})
+        answer = json.loads(stdout.getvalue())
+        self.assertEqual(list(answer), ["ANTHROPIC_API_KEY"])
+        self.assertEqual(answer["ANTHROPIC_API_KEY"]["verdict"], "dead")
 
 
 if __name__ == "__main__":

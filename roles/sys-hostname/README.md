@@ -42,12 +42,12 @@ applications:
 | Key | Default | Effect |
 |---|---|---|
 | `self_resolve` | `false` | Maps every domain the deploy serves on the host to `127.0.0.1`. |
-| `entries` | `[]` | Adds one line per entry: a valid IPv4 or IPv6 address (quote IPv6) and a non-empty list of names. |
+| `entries` | `[]` | Adds one line per entry: a valid IPv4 or IPv6 address (quote IPv6) and a non-empty list of names. `localhost` and its aliases are refused. |
 
 - The block is written in the constructor stage, before the pre-flight checks and the deferred vhost probe resolve any deploy domain, so `getent hosts` finds the names there.
-- The block sits at the top of `/etc/hosts`; the resolver takes the first matching line, so the block wins over every line below it, including the `127.0.1.1` hostname line.
+- The block sits at the top of `/etc/hosts`, so a program that takes the first matching line (`getent hosts`, PHP) gets its address. `getaddrinfo`, which most programs use, collects every matching line and prefers a loopback address, so the host's own name keeps resolving to `127.0.1.1`.
 - A name listed in `entries` keeps its manual address; `self_resolve` adds no second line for it.
 - With `self_resolve: false` and no `entries` the block is removed again.
-- `infinito administration inventory validate` and the deploy reject an entry without a valid IP or without names.
+- `infinito administration inventory validate` and the deploy reject an entry without a valid IP, without names or with a loopback name.
 - Hosts inside a container skip the block, as they skip the hostname line: the container runtime owns their `/etc/hosts`.
 - Only the target host resolves through the block. Containers (`extra_hosts`) and other LAN devices need their own DNS.

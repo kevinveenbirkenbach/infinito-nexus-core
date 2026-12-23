@@ -97,6 +97,15 @@ class TestAiModels(unittest.TestCase):
             ["second", "openai/fixture"],
         )
 
+    def test_an_entry_whose_kind_nothing_reads_is_refused_by_name(self) -> None:
+        own = {key: value for key, value in REMOTE.items() if key != "kind"}
+        for entry in (own, {**own, "kind": "Remote"}):
+            with self.subTest(kind=entry.get("kind")):
+                with self.assertRaises(AnsibleFilterError) as raised:
+                    ai_models({"api": REMOTE, "own-model": entry}, kind="remote")
+                self.assertIn("own-model", str(raised.exception))
+                self.assertNotIn("api (", str(raised.exception))
+
     def test_kind_and_purpose_narrow_the_list(self) -> None:
         self.assertEqual(len(ai_models(CANDIDATES, ARTEFACTS, kind="remote")), 1)
         self.assertEqual(

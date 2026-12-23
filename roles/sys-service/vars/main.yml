@@ -14,6 +14,7 @@ system_service_systemctl_show: "{{ ['systemctl'] + (['--user'] if system_service
 system_service_role_name: "{{ system_service_id | regex_replace('@','') }}"
 system_service_role_dir: "{{ lookup('path_absolute', 'roles', system_service_role_name) }}"
 system_service_script_dir: "{{ [ DIR_SCRIPTS_SYSTEMCTL, system_service_id ] | path_join }}"
+system_service_former_script_dir: "{{ [ DIR_SCRIPTS_SYSTEMCTL, system_service_id | regex_replace('^svc-ctl-', 'sys-ctl-') ] | path_join }}" # Where a control role kept its script before its rename; equals system_service_script_dir for every other service
 system_service_script_src: >-
   {{ lookup('first_found',
     {

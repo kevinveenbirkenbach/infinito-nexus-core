@@ -12,6 +12,7 @@ from cli.administration.inventory.ruamel_io import (
 from utils.roles import PROJECT_ROOT
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
     from pathlib import Path
 
 ID = "optional-system-services"
@@ -26,10 +27,11 @@ def roles() -> list[str]:
     return sorted(p.name for p in (PROJECT_ROOT / "roles").glob(f"{CATEGORY}-*") if p.is_dir())
 
 
-def apply(inventory_file: Path, host: str) -> bool:
+def apply(inventory_file: Path, host: str, excluded: Collection[str]) -> bool:
     """Args:
         inventory_file: the inventory to extend.
         host: the host that joins the group of every role of ``roles()``.
+        excluded: the roles whose group the host does not join.
 
     Returns:
         Whether the inventory changed; a host already in a group keeps its vars.
@@ -38,6 +40,8 @@ def apply(inventory_file: Path, host: str) -> bool:
     children = ensure_map(ensure_map(document, "all"), "children")
     changed = False
     for role in roles():
+        if role in excluded:
+            continue
         hosts = ensure_map(ensure_map(children, role), "hosts")
         if host not in hosts:
             hosts[host] = CommentedMap()

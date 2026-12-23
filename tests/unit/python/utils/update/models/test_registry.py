@@ -59,6 +59,43 @@ class TestRemote(unittest.TestCase):
         answer = remote(MINI, registry, TODAY)
         self.assertEqual((answer.bumps, answer.newer), ((), ""))
 
+    def test_a_snapshot_with_as_many_numbers_is_no_successor(self) -> None:
+        pinned = model(
+            "opus",
+            kind="remote",
+            version="5.5.0",
+            provider="openai",
+            family="fixture-opus",
+            model="openai/fixture-opus-5-5",
+        )
+        registry = {
+            "fixture-opus-5-5": _entry(),
+            "fixture-opus-5-20260301": _entry(),
+            "fixture-opus-7-20270301": _entry(),
+        }
+        answer = remote(pinned, registry, TODAY)
+        self.assertEqual((answer.bumps, answer.newer), ((), ""))
+        registry["fixture-opus-7-2"] = _entry()
+        (bump,) = remote(pinned, registry, TODAY).bumps
+        self.assertEqual(bump.manifest["version"], "7.2.0")
+
+    def test_a_pinned_snapshot_follows_newer_snapshots(self) -> None:
+        pinned = model(
+            "opus",
+            kind="remote",
+            version="5.20260301.0",
+            provider="openai",
+            family="fixture-opus",
+            model="openai/fixture-opus-5-20260301",
+        )
+        registry = {
+            "fixture-opus-5-20260301": _entry(),
+            "fixture-opus-5-20260901": _entry(),
+        }
+        self.assertEqual(
+            remote(pinned, registry, TODAY).newer, "fixture-opus-5-20260901"
+        )
+
     def test_a_new_generation_is_a_separate_major_bump(self) -> None:
         registry = {
             "gpt-5.4-mini": _entry(),

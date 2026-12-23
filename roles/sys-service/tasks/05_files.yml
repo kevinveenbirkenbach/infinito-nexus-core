@@ -20,3 +20,9 @@
     mode: "0755"
   when: not system_service_script_src.endswith('.j2')
   notify: "{{ 'reload-system-daemon' if system_service_is_template | bool else 'refresh-systemctl-service' }}"
+
+- name: "🗑️ Remove the script a renamed control role left behind"
+  ansible.builtin.file:
+    path: "{{ system_service_former_script_dir }}"
+    state: absent
+  when: system_service_former_script_dir != system_service_script_dir

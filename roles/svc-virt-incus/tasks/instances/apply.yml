@@ -106,10 +106,13 @@
   changed_when: true
   become: true
 
-- name: "🚀 Start {{ svc_virt_incus_home_name }} after its creation"
+# Exception: Incus writes volatile.last_state.power at the first start, so its absence tells an instance no deploy ever started from one the operator stopped.
+- name: "🚀 Start {{ svc_virt_incus_home_name }} unless it ever ran"
   ansible.builtin.command:
     argv: [incus, start, "{{ svc_virt_incus_home_name }}", --project, "{{ svc_virt_incus_home_project }}"]
-  when: svc_virt_incus_home_created is changed
+  when: >-
+    svc_virt_incus_home_created is changed
+    or 'volatile.last_state.power' not in (svc_virt_incus_home_current.stdout | from_json).config
   changed_when: true
   become: true
 

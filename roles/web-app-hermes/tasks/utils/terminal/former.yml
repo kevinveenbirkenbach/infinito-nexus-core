@@ -1,0 +1,12 @@
+---
+- name: "⏹️ End what still runs as '{{ hermes_terminal_former_user }}'"
+  ansible.builtin.include_tasks: end.yml
+  vars:
+    hermes_terminal_ended_user: "{{ hermes_terminal_former_user }}"
+
+- name: "🗑️ Remove the terminal account '{{ hermes_terminal_former_user }}' and its home"
+  ansible.builtin.user:
+    name: "{{ hermes_terminal_former_user }}"
+    state: absent
+    force: true
+    remove: true

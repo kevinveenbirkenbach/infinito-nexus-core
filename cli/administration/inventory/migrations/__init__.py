@@ -8,7 +8,7 @@ from cli.administration.inventory.ruamel_io import dump_document, load_document
 from . import optional_system_services
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection
     from pathlib import Path
 
 __all__ = ["MIGRATIONS", "MIGRATIONS_RECORD", "Migration", "ordered", "run_migrations"]
@@ -20,7 +20,7 @@ MIGRATIONS_RECORD = "_INFINITO_MIGRATIONS"
 class Migration:
     id: str
     since: str
-    apply: Callable[[Path, str], bool]
+    apply: Callable[[Path, str, Collection[str]], bool]
 
 
 MIGRATIONS: tuple[Migration, ...] = (
@@ -61,12 +61,15 @@ def run_migrations(
     host_vars_file: Path,
     host: str,
     migrations: tuple[Migration, ...],
+    excluded: Collection[str] = (),
 ) -> list[str]:
     """Args:
         inventory_file: the inventory whose groups the migrations may change.
         host_vars_file: the host's vars file holding the migrations record.
         host: the host the migrations apply to.
         migrations: the registry to run.
+        excluded: the roles the operator excluded, whose groups no migration
+            fills.
 
     Returns:
         The ids of the migrations that ran now; a recorded id never runs again.
@@ -77,7 +80,7 @@ def run_migrations(
     for migration in ordered(migrations):
         if migration.id in record:
             continue
-        migration.apply(inventory_file, host)
+        migration.apply(inventory_file, host, excluded)
         record[migration.id] = migration.since
         ran.append(migration.id)
     if ran:

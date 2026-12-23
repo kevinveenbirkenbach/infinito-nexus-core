@@ -29,18 +29,28 @@
       networks.provider.scope or set services.tor.egress.route to onion or none
     quiet: true
 
+# Exception: the constructor runs this role before anything installs Docker, and without an engine no scoped network or container exists yet.
+- name: "🔍 Look for a Docker engine on {{ inventory_hostname }}"
+  ansible.builtin.shell: "command -v docker"
+  register: wireguard_docker_found
+  changed_when: false
+  failed_when: false
+
 - name: "🔍 Read the Docker engine version for a role scope"
   ansible.builtin.command:
     argv: [docker, version, --format, json] # nocheck: raw-docker - the constructor runs this role before sys-svc-container installs the container wrapper
   register: wireguard_docker_version
   changed_when: false
-  when: WIREGUARD_PROVIDER.scope.roles | length > 0
+  when:
+    - WIREGUARD_PROVIDER.scope.roles | length > 0
+    - wireguard_docker_found.rc == 0
 
 - name: "🛂 Refuse a role scope on an engine without gateway priorities"
   ansible.builtin.assert:
     that:
       - >-
         WIREGUARD_PROVIDER.scope.roles | length == 0
+        or wireguard_docker_found.rc != 0
         or (wireguard_docker_version.stdout | from_json).Server.Version
         is version(WIREGUARD_PROVIDER_DOCKER_MIN_VERSION, '>=')
     fail_msg: >-
@@ -50,6 +60,11 @@
       route out beside its scope network. Update Docker or empty scope.roles.
     quiet: true
 
+# Exception: loaded ahead of the refusals below, because the redeploy they ask for is itself refused until the loaded killswitch lists the role's bridge.
+- name: "🧯 Load the killswitch before the tunnel starts"
+  ansible.builtin.include_role:
+    name: svc-net-firewall
+
 - name: "🔍 Inspect the existing network of every scoped role"
   ansible.builtin.command:
     argv:
@@ -57,7 +72,7 @@
       - network
       - inspect
       - "{{ scoped_role | entity_name }}"
-  loop: "{{ WIREGUARD_PROVIDER.scope.roles }}"
+  loop: "{{ WIREGUARD_PROVIDER.scope.roles if wireguard_docker_found.rc == 0 else [] }}"
   loop_control:
     loop_var: scoped_role
   register: wireguard_scope_networks
@@ -70,7 +85,8 @@
       The network of {{ item.scoped_role }} exists without the bridge name
       {{ WIREGUARD_PROVIDER_PLAN.bridges[item.scoped_role] }}, so the
       killswitch could not match it by name. Redeploy {{ item.scoped_role }}
-      to recreate its network, then deploy svc-net-wireguard again.
+      to recreate its network, then deploy svc-net-wireguard again. A network
+      an older Compose created stays: remove it with docker network rm first.
   loop: "{{ wireguard_scope_networks.results }}"
   loop_control:
     label: "{{ item.scoped_role }}"
@@ -110,6 +126,7 @@
 
 - name: "🧭 Check that every container of a scoped role stays inside its scope"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/scope/running.yml') }}"
+  when: wireguard_docker_found.rc == 0
   vars:
     egress_scope_projects: "{{ WIREGUARD_PROVIDER.scope.roles | map('entity_name') | list }}"
     egress_scope_own: >-
@@ -117,10 +134,6 @@
            WIREGUARD_PROVIDER_PLAN.bridges, WIREGUARD_PROVIDER_ROLE_SUBNETS,
            DIR_COMPOSITIONS, CA_TRUST_HOST_FILES) }}
     egress_scope_dns: "{{ WIREGUARD_PROVIDER.dns }}"
-
-- name: "🧯 Load the killswitch before the tunnel starts"
-  ansible.builtin.include_role:
-    name: svc-net-firewall
 
 - name: "📄 Render the provider interface"
   ansible.builtin.template: # nocheck: stack-host-template (per-host /etc/wireguard)

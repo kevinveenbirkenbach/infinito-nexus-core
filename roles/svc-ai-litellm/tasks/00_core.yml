@@ -71,8 +71,9 @@
       applications.svc-ai-litellm.services.litellm.remote_models, which nothing
       reads any more: the remote models live in
       roles/svc-ai-litellm/meta/models.yml. Move each entry to
-      applications.svc-ai-litellm.models.<key>, drop a shipped model with
-      '<key>: null' and delete the list; docs/contributing/design/role/models.md
+      applications.svc-ai-litellm.models.<key> with 'kind: remote' and a
+      'purpose' such as chat, drop a shipped model with '<key>: null' and
+      delete the list; docs/contributing/design/role/models.md
       describes the keys.
   when: (lookup('config', application_id, 'services.litellm.remote_models', '') | string | length) > 0
 
@@ -85,6 +86,15 @@
       {{ LITELLM_REMOTE_MODELS | map(attribute='provider') | difference((LITELLM_PROVIDER_KEYS | list) + [AI_MOCK_PROVIDER]) | unique | join(', ') }};
       known providers are {{ ((LITELLM_PROVIDER_KEYS | list) + [AI_MOCK_PROVIDER]) | join(', ') }}. A model served by
       '{{ AI_MOCK_PROVIDER }}' answers from its own declared response and needs no key.
+    quiet: true
+
+- name: "🛑 Refuse a quota for a provider without a key slot"
+  ansible.builtin.assert:
+    that:
+      - LITELLM_QUOTAS | list | difference(LITELLM_PROVIDER_KEYS | list) | length == 0
+    fail_msg: >-
+      services.litellm.quotas of svc-ai-litellm names {{ LITELLM_QUOTAS | list | difference(LITELLM_PROVIDER_KEYS | list) | join(', ') }};
+      known providers are {{ LITELLM_PROVIDER_KEYS | list | join(', ') }}.
     quiet: true
 
 - name: "🔍 Look for the rates the last deploy measured"

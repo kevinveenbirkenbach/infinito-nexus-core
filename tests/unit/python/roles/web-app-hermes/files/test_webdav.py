@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import importlib.util
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 _SPEC = importlib.util.spec_from_file_location(
@@ -33,6 +35,48 @@ class TestParentFolders(FAKES.VaultCase, unittest.TestCase):
         with self.assertRaises(STORE.VaultError):
             self.vault().init()
         self.assertIsNone(self.store.body)
+
+
+class _Recorder(BaseHTTPRequestHandler):
+    location = ""
+    seen: list[str]
+
+    def do_GET(self) -> None:
+        self.seen.append(self.path)
+        self.send_response(302 if self.location else 200)
+        if self.location:
+            self.send_header("Location", self.location)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *_: object) -> None:
+        pass
+
+
+class TestRedirect(unittest.TestCase):
+    def _serve(self, location: str = "") -> tuple[str, list[str]]:
+        """
+        Args:
+            location: where the server redirects to; empty for a plain answer.
+
+        Returns:
+            The base URL of the server and the paths it was asked for.
+        """
+        seen: list[str] = []
+        handler = type("Handler", (_Recorder,), {"location": location, "seen": seen})
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return f"http://127.0.0.1:{server.server_port}", seen
+
+    def test_the_credentials_never_follow_a_redirect_to_another_server(self) -> None:
+        other, received = self._serve()
+        cloud, _ = self._serve(location=f"{other}/agent.kdbx")
+        client = STORE.WebDav(f"{cloud}/agent.kdbx", [], "agent", "placeholder")
+        with self.assertRaises(STORE.VaultError):
+            client.get()
+        self.assertEqual([], received)
 
 
 class TestConcurrency(FAKES.VaultCase, unittest.TestCase):

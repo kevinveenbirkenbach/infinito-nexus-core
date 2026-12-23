@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+import unittest.mock as mock
 
 from ._vault_mirror_fakes import SEED, URL, USER, FakeStore, FakeVault, entry, load
 
@@ -26,6 +27,17 @@ class TestMirror(unittest.TestCase):
         second = SYNC.mirror(vault, "A/x", lambda: store)
         self.assertEqual(("added", "updated"), (first["result"], second["result"]))
         self.assertEqual(1, len(store.items))
+
+    def test_a_refused_update_keeps_the_login_that_still_works(self) -> None:
+        vault = FakeVault({"A/x": entry(None, USER, URL)})
+        store = FakeStore()
+        first = SYNC.mirror(vault, "A/x", lambda: store)
+        with (
+            mock.patch.object(store, "add_item", side_effect=RuntimeError("origin")),
+            self.assertRaises(ValueError),
+        ):
+            SYNC.mirror(vault, "A/x", lambda: store)
+        self.assertEqual([first["handle"]], list(store.items))
 
     def test_a_name_without_at_is_a_username(self) -> None:
         vault = FakeVault({"A/x": entry(None, "agent", URL)})

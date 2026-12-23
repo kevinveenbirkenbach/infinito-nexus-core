@@ -23,7 +23,7 @@ each guard fails on it instead.
     a Debian entry also needs a distribution other than ``UNRELEASED``.
 
 ``ContainerHardRepair`` (sunset 2027-02-05)
-    ``svc-ctl-rpr-container-hard`` ran ``compose down`` and ``up -d`` on every
+    ``sys-ctl-rpr-container-hard`` ran ``compose down`` and ``up -d`` on every
     instance below ``DIR_COMPOSITIONS`` each Sunday, so every application went
     down once a week and running CI jobs died with it.
     ``svc-ctl-rpr-container-soft`` restarts a project once one of its containers
@@ -259,7 +259,7 @@ class ModeNames:
 
 
 class ContainerHardRepair:
-    ROLE = "svc-ctl-rpr-container-hard"
+    ROLE = "sys-ctl-rpr-container-hard"
     NAMES = (
         "rpr-container-hard",
         "rpr_container_hard",

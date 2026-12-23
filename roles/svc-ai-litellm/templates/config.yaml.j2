@@ -9,7 +9,7 @@
       mock_provider=AI_MOCK_PROVIDER,
       key_plan=LITELLM_KEY_PLAN,
       router_alias=LITELLM_ROUTER_ALIAS) %}
-{% set _key_retries = LITELLM_REMOTE_MODELS | selectattr('provider', 'in', LITELLM_SERVED_PROVIDERS) | list | litellm_key_retry_policies(LITELLM_PROVIDER_KEY_COUNTS) %}
+{% set _key_retries = LITELLM_REMOTE_MODELS | selectattr('provider', 'in', LITELLM_SERVED_PROVIDERS) | list | litellm_key_retry_policies(LITELLM_PROVIDER_KEY_COUNTS, LITELLM_KEY_PLAN) %}
 {% set _served = LITELLM_REMOTE_MODELS | selectattr('provider', 'in', LITELLM_SERVED_PROVIDERS) | list %}
 {% set _routed = _routes | map(attribute='alias') | unique | list %}
 {% set _remote = _served | map(attribute='alias') | list %}
@@ -19,6 +19,8 @@
       'free': _served | selectattr('provider', 'equalto', 'freellmapi') | map(attribute='alias') | select('in', _routed) | list,
       'local': _routed | reject('in', _remote + [LITELLM_ROUTER_ALIAS]) | list},
     LITELLM_ROUTING.chain) %}
+{% set _published = (_routes | map(attribute='alias') | list) + (LITELLM_AUDIO_ROUTES | map(attribute='alias') | list) %}
+{% set _escapable = _fallbacks | map('first') | list %}
 model_list:{{ ' []' if not (_routes or LITELLM_AUDIO_ROUTES) else '' }}
 {% for _route in _routes %}
 {% set _traits = _route.traits or {} %}
@@ -28,6 +30,9 @@ model_list:{{ ' []' if not (_routes or LITELLM_AUDIO_ROUTES) else '' }}
 {% for _key, _value in _route.params.items() %}
       {{ _key }}: {{ _value | to_json }}
 {% endfor %}
+{% if _published.count(_route.alias) == 1 and _route.alias not in _escapable %}
+      cooldown_time: 0
+{% endif %}
 {% if _route.context or _traits or _speed or _route.get('key_env') %}
     model_info:
 {% if _route.context %}
@@ -53,6 +58,9 @@ model_list:{{ ' []' if not (_routes or LITELLM_AUDIO_ROUTES) else '' }}
 {% for _key, _value in _route.params.items() %}
       {{ _key }}: {{ _value | to_json }}
 {% endfor %}
+{% if _published.count(_route.alias) == 1 %}
+      cooldown_time: 0
+{% endif %}
     model_info:
       mode: {{ _route.mode | to_json }}
 {% endfor %}

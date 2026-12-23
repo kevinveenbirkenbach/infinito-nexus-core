@@ -52,6 +52,19 @@ class TestEntryErrors(unittest.TestCase):
             len(entry_errors([{"ip": "10.0.0.1", "names": ["#a.lan"]}])), 1
         )
 
+    def test_a_name_of_the_host_itself_is_reported(self):
+        for name in (
+            "localhost",
+            "LocalHost.localdomain",
+            "ip6-loopback",
+            "localhost.",
+        ):
+            with self.subTest(name=name):
+                errors = entry_errors([{**LAN, "names": ["nas.lan", name]}])
+                self.assertEqual(len(errors), 1)
+                self.assertIn("entries[0].names[1]", errors[0])
+        self.assertEqual(entry_errors([{**LAN, "names": ["localhost.lan"]}]), [])
+
     def test_an_unknown_key_is_reported(self):
         errors = entry_errors([{**LAN, "comment": "x"}])
         self.assertIn("unknown keys comment", errors[0])

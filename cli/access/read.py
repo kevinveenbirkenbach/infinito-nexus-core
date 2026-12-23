@@ -21,7 +21,7 @@ from utils.access.edge import (
 from utils.access.routes import CLASS, PATHS, PORTS, ROUTES_KEY
 
 from .files import refuse_foreign_files, refuse_symlinks
-from .model import AccessRefusedError, AccessState, default_classes
+from .model import NETWORK_KEYS, AccessRefusedError, AccessState, default_classes
 
 
 def load_inventory(inventories: list[Path]) -> tuple[InventoryManager, VariableManager]:
@@ -167,6 +167,12 @@ def checked_state(
     return dataclasses.replace(
         host_state(next(iter(documents.values()), {})),
         inherited_applications=inherited,
+        networks={
+            key: resolved[host][key]
+            for host in hosts[:1]
+            for key in NETWORK_KEYS
+            if key in resolved[host]
+        },
     )
 
 

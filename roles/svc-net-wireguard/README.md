@@ -321,9 +321,10 @@ Forwards, LAN ports and LAN egress need a scope.
 
 ### Refusals
 
-Besides a malformed profile, the deploy refuses an enabled provider in swarm mode, a scope on a host where `svc-net-tor` runs with `services.tor.egress.route: all`, a mesh named `wg-provider`, and a scoped role whose existing Docker network carries another bridge name.
+Besides a malformed profile, the deploy refuses an `enabled` that is no YAML boolean, such as a quoted `"true"`, before it changes anything, an enabled provider in swarm mode, a scope on a host where `svc-net-tor` runs with `services.tor.egress.route: all`, a mesh named `wg-provider`, and a scoped role whose existing Docker network carries another bridge name.
 A role is scopable only when its `meta/networks.yml` declares `local.provider_scope: true`, it has a `templates/compose.yml.j2` and no other compose project, none of its files starts a container outside that project, and it provides no `shared_net` overlay.
 Its compose project is checked on the rendered configuration before its files reach the instance directory, so before every start whoever runs it, again before the deploy's own up, right after it and on every provider deploy.
+On a host that has no Docker yet the provider deploy skips the checks of running containers and of the engine version; the rendered checks still make them before the role's first start.
 Every one of those rendered checks first refuses the role while the loaded killswitch does not list its bridge, so a deploy that skipped this role after a role entered the scope never starts it beside the killswitch.
 It fails when the provider peer has no fresh handshake within 24 tries 5 seconds apart.
 Setting `enabled: false` on a host that ran the provider stops and disables the unit and removes the tunnel file, the fragment and the table, on a meshless compose host as well.
@@ -331,7 +332,9 @@ Setting `enabled: false` on a host that ran the provider stops and disables the 
 ### Limitations
 
 - The provider's IPv6 is not carried, so a scope has no IPv6 beyond its own bridge.
-- A role that enters `scope.roles` after its network exists needs a redeploy, which recreates the network with its bridge name; until then the provider deploy refuses.
+- A role that enters `scope.roles` after its network exists needs three deploys: `svc-net-wireguard`, which loads the killswitch for the new scope and then refuses the old network, the role, which recreates the network with its bridge name, and `svc-net-wireguard` again.
+  In between the role's old containers are offline, because their subnet is in the scope.
+  A network created by an older Compose than scoped roles need is not recreated; remove it with `docker network rm` before the role's redeploy.
 - `systemctl stop nftables` flushes the whole ruleset, the killswitch included, until the next deploy or boot loads it again.
 - DNS of an Incus bridge is rewritten to the provider, so `<instance>.incus` names do not resolve in the scope; Docker's service discovery keeps working.
 - Meshes still come up with `wg-quick up` and return after a reboot only with a redeploy, so mesh entries of the scope work after a reboot only then.

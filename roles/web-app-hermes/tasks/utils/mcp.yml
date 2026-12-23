@@ -93,6 +93,9 @@
   ansible.builtin.file:
     path: "{{ HERMES_VAULT_BOOTSTRAP_PATH_HOST }}"
     state: absent
+  delegate_to: "{{ item }}"
+  loop: "{{ query('node_hosts') }}"
+  run_once: "{{ IS_SWARM_MODE | bool }}"
   when: not (HERMES_VAULT_ENABLED | bool)
 
 - name: "🔄 Start the stack so the agent reads the config"

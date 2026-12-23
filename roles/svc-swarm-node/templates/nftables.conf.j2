@@ -33,6 +33,7 @@ table inet {{ FIREWALL_TABLE }} {
   set access_{{ access_port.port }}_{{ family }} {
     type {{ family }}_addr
     flags interval
+    auto-merge
 {% if access_port[family] | length > 0 %}
     elements = { {{ access_port[family] | join(', ') }} }
 {% endif %}

@@ -35,7 +35,37 @@ def load_script() -> object:
     return module
 
 
+def load_probe() -> object:
+    spec = importlib.util.spec_from_file_location(
+        "key_state_probe", SCRIPT_PATH.with_name("probe.py")
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 MODULE = load_script()
+PROBE = load_probe()
+
+
+def dead_entry(key: str) -> dict:
+    """
+    Args:
+        key: the key the container held in K1 when the watcher asked for it.
+
+    Returns:
+        The entry of a dead K1, with the digest the real probe reports.
+    """
+    answer = PROBE.probe(
+        {
+            "timeout": 5,
+            "probes": {"openai": {"url": "https://provider.invalid", "auth": "bearer"}},
+            "keys": [{"env": "K1", "provider": "openai", "resting": None}],
+        },
+        {"K1": key},
+        lambda *_: 401,
+    )
+    return {"routable": False, "order": None, "digest": answer["K1"]["digest"]}
 
 
 def deployment(env: str | None, order: int | None = None) -> dict:
@@ -114,6 +144,16 @@ class TestKeyStateFilter(unittest.TestCase):
     def test_every_key_dead_leaves_nothing_for_the_fallback_chain(self) -> None:
         self.state.write({"K1": {"routable": False, "order": None}})
         self.assertEqual(run_filter(self.state, [deployment("K1")]), [])
+
+    def test_the_state_of_a_replaced_key_says_nothing_about_the_new_one(self) -> None:
+        self.state.write({"K1": dead_entry("first")})
+        for held, routes in (("first", 0), ("replacement", 1)):
+            with (
+                self.subTest(held=held),
+                unittest.mock.patch.dict(os.environ, {"K1": held}),
+            ):
+                kept = run_filter(self.state, [deployment("K1")])
+                self.assertEqual(len(kept), routes)
 
     def test_a_stale_state_changes_nothing(self) -> None:
         self.state.write(

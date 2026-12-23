@@ -32,7 +32,7 @@ class TestProviderLists(unittest.TestCase):
     def setUpClass(cls):
         cls.source = load_yaml(str(_ROLE_VARS))
 
-    def _render(self, name, provider_keys, keyed=None):
+    def _render(self, name, provider_keys, keyed=None, key_plan=None):
         env = Environment(
             undefined=StrictUndefined,
             autoescape=select_autoescape(default_for_string=False),
@@ -44,6 +44,7 @@ class TestProviderLists(unittest.TestCase):
             env.from_string(self.source[name]).render(
                 LITELLM_PROVIDER_KEY_POOLS=provider_keys,
                 LITELLM_KEYED_PROVIDERS=keyed if keyed is not None else [],
+                LITELLM_KEY_PLAN=key_plan if key_plan is not None else {},
                 AI_MOCK_PROVIDER=_MOCK,
             )
         )
@@ -75,7 +76,25 @@ class TestProviderLists(unittest.TestCase):
     def test_a_keyed_provider_is_also_served(self) -> None:
         self.assertIn(
             "anthropic",
-            self._render("LITELLM_SERVED_PROVIDERS", {}, keyed=["anthropic"]),
+            self._render(
+                "LITELLM_SERVED_PROVIDERS",
+                {},
+                keyed=["anthropic"],
+                key_plan={"anthropic": [{"index": 0}]},
+            ),
+        )
+
+    def test_a_provider_whose_keys_all_expired_is_not_served(self) -> None:
+        self.assertEqual(
+            self._render(
+                "LITELLM_SERVED_PROVIDERS",
+                {},
+                keyed=["anthropic", "openai"],
+                key_plan={"anthropic": [], "openai": [{"index": 0}]},
+            ),
+            ["openai", _MOCK],
+            "the gateway publishes no route for it, so the consumer check must "
+            "not ask for its models",
         )
 
 

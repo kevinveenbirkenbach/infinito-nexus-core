@@ -14,6 +14,7 @@ from utils.models.schema import (
     ARCHES,
     ARGOS,
     HUGGINGFACE,
+    KINDS,
     PURPOSES,
     REMOTE,
     artefact_source,
@@ -51,7 +52,18 @@ def _declared(models) -> list[tuple[str, Mapping]]:
         raise AnsibleFilterError(
             f"ai_models: {', '.join(broken)} are neither a model mapping nor null"
         )
-    return [(str(key), entry) for key, entry in models.items() if entry is not None]
+    declared = [(str(key), entry) for key, entry in models.items() if entry is not None]
+    unknown = [
+        f"{key} ({entry.get('kind')!r})"
+        for key, entry in declared
+        if entry.get("kind") not in KINDS
+    ]
+    if unknown:
+        raise AnsibleFilterError(
+            f"ai_models: the kind of {', '.join(unknown)} is not one of "
+            f"{', '.join(KINDS)}, so nothing would publish it"
+        )
+    return declared
 
 
 def _bound(entry: Mapping, record: Mapping) -> bool:

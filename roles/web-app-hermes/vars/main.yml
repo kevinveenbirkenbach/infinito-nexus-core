@@ -40,6 +40,9 @@ HERMES_TERMINAL_HOME: "{{ [ '/home', HERMES_TERMINAL_USER ] | path_join }}"
 HERMES_TERMINAL_SUDOERS: "{{ [ '/etc/sudoers.d', HERMES_TERMINAL_USER ] | path_join }}"
 HERMES_TERMINAL_SUDO_LOG_TMPFILES: "{{ [ '/etc/tmpfiles.d', application_id ~ '-sudo-io.conf' ] | path_join }}"
 HERMES_TERMINAL_COMMENT: "Hermes terminal of {{ application_id }}"
+HERMES_TERMINAL_FORMER_USERS: >-
+  {{ ansible_facts.getent_passwd | dict2items | selectattr('value.3', 'equalto', HERMES_TERMINAL_COMMENT)
+     | map(attribute='key') | reject('equalto', HERMES_TERMINAL_USER) | list }}
 HERMES_TERMINAL_KEY_PATH_HOST: "{{ lookup('volume', application_id, 'hermes_terminal_key').source }}"
 HERMES_TERMINAL_PRIVATE_KEY: "{{ lookup('config', application_id, 'secrets.credentials.terminal_ssh_key') }}"
 HERMES_TERMINAL_AUTHORIZED_KEY: "{{ HERMES_TERMINAL_PRIVATE_KEY | ssh_public_key }} {{ HERMES_TERMINAL_USER }}@{{ application_id }}"
@@ -48,6 +51,7 @@ HERMES_TERMINAL_CONFIG: >-
      'key': lookup('volume', application_id, 'hermes_terminal_key').target, 'cwd': HERMES_TERMINAL.local_dir,
      'env': HERMES_TERMINAL_PASSTHROUGH}) }}
 HERMES_TERMINAL_PASSTHROUGH: "{{ ['GITHUB_TOKEN'] if HERMES_GITHUB_TOKEN | length > 0 else [] }}"
+HERMES_TERMINAL_KEYS_FILE: "{{ [ '/etc/ssh/authorized_keys.d', application_id ] | path_join }}" # Outside the home, whose owner could point a path in it elsewhere
 HERMES_TERMINAL_SSHD_DROPIN: "{{ [DIR_SSHD_DROPINS, application_id ~ '-terminal-env.conf'] | path_join }}"
 HERMES_SNAPSHOT: "{{ HERMES_TERMINAL.snapshot }}"
 HERMES_SNAPSHOT_ENABLED: "{{ HERMES_TERMINAL_ENABLED | bool and HERMES_SNAPSHOT.api | length > 0 }}"
@@ -95,7 +99,7 @@ HERMES_GITHUB_TOKEN: "{{ lookup('config', application_id, 'secrets.credentials.g
 HERMES_HOME: "{{ lookup('volume', application_id, 'hermes_data').target }}"
 HERMES_CHARTER: "{{ lookup('config', application_id, 'services.hermes.charter') }}"
 HERMES_CHARTER_ENABLED: "{{ HERMES_CHARTER.enabled | bool }}"
-HERMES_CHARTER_CLONE: "{{ [ HERMES_HOME, 'charter' ] | path_join }}"
+HERMES_CHARTER_CLONE: "{{ [ lookup('volume', application_id, 'hermes_charter').target, 'clone' ] | path_join }}"
 HERMES_CHARTER_SOURCE: "{{ [ HERMES_CHARTER_CLONE, HERMES_CHARTER.path ] | path_join }}"
 HERMES_CHARTER_SOUL: "{{ [ HERMES_HOME, 'SOUL.md' ] | path_join }}"
 HERMES_CHARTER_SKILLS_SOURCE: "{{ [ HERMES_CHARTER_CLONE, HERMES_CHARTER.skills ] | path_join if HERMES_CHARTER.skills else '' }}"

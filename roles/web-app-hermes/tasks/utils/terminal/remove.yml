@@ -8,6 +8,11 @@
 - name: "🗑️ Remove the terminal account this role created and its files"
   when: HERMES_TERMINAL_COMMENT in (ansible_facts.getent_passwd[HERMES_TERMINAL_USER] or [])
   block:
+    - name: "⏹️ End what still runs as '{{ HERMES_TERMINAL_USER }}'"
+      ansible.builtin.include_tasks: end.yml
+      vars:
+        hermes_terminal_ended_user: "{{ HERMES_TERMINAL_USER }}"
+
     - name: "🗑️ Remove the terminal account and its home"
       ansible.builtin.user:
         name: "{{ HERMES_TERMINAL_USER }}"
@@ -20,13 +25,19 @@
         path: "{{ HERMES_TERMINAL.local_dir }}"
         state: absent
 
-- name: "🗑️ Remove the sshd variable grant of the terminal account"
+- name: "🗑️ Remove the sshd settings and the authorized key of the terminal account"
   ansible.builtin.file:
-    path: "{{ HERMES_TERMINAL_SSHD_DROPIN }}"
+    path: "{{ item }}"
     state: absent
+  loop:
+    - "{{ HERMES_TERMINAL_KEYS_FILE }}"
+    - "{{ HERMES_TERMINAL_SSHD_DROPIN }}"
   notify: sshd-restart
 
 - name: "🗑️ Remove the terminal key from the Hermes configuration"
   ansible.builtin.file:
     path: "{{ HERMES_TERMINAL_KEY_PATH_HOST }}"
     state: absent
+  delegate_to: "{{ item }}"
+  loop: "{{ query('node_hosts') }}"
+  run_once: "{{ IS_SWARM_MODE | bool }}"

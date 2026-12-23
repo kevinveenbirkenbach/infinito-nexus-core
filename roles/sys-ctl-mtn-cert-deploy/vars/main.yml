@@ -1,2 +1,3 @@
 ---
 system_service_id: "sys-ctl-mtn-cert-deploy"
+entity_name: cert-deploy # Exception: meta/categories.yml has no sys-ctl category, so the derived name would be ctl-mtn-cert-deploy and match no key of meta/services.yml

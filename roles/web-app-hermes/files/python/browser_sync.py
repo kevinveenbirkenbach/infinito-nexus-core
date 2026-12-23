@@ -62,14 +62,10 @@ def mirror(
     label = LABEL_PREFIX + entry
     try:
         store = store_factory()
-        for item in store.list_items():
-            if item.label == label:
-                store.remove_item(item.id)
-                result = "updated"
-                break
-        else:
-            result = "added"
+        former = [item.id for item in store.list_items() if item.label == label]
         meta = store.add_item("login", label, secret, origin=url)
+        for item_id in former:
+            store.remove_item(item_id)
     except ImportError as error:
         raise ValueError(
             "this Hermes has no browser vault (needs 1.0 or newer)"
@@ -82,7 +78,7 @@ def mirror(
         "entry": entry,
         "origin": meta.origin,
         "handle": meta.id,
-        "result": result,
+        "result": "updated" if former else "added",
         "has_otp": meta.has_otp,
     }
 

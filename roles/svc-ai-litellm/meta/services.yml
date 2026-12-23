@@ -20,7 +20,7 @@ litellm:
   name: litellm
   max_output_tokens: 512
   upstream_timeout: 240
-  quotas: {}
+  quotas: {} # nocheck: inventory-open-subtree  00_core.yml refuses unknown providers and litellm_key_plan malformed entries at deploy time
   routing:
     chain: [credit, paid, openrouter, free, local]
     cooldown_time: 300
@@ -44,10 +44,10 @@ litellm:
         url: https://openrouter.ai/api/v1/key # nocheck: url
         auth: bearer
   rates:
-    currency_usd:
+    currency_usd: # nocheck: inventory-open-subtree  litellm_key_plan converts with the rate and refuses a currency without one
       USD: 1.0
       EUR: 1.08
-    token_price_usd_per_mtok:
+    token_price_usd_per_mtok: # nocheck: inventory-open-subtree  litellm_key_plan converts with the price and refuses a provider without one
       anthropic: 25
       openai: 15
       openrouter: 25

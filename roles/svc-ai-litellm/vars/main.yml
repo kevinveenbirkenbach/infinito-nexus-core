@@ -81,7 +81,7 @@ LITELLM_KEY_WATCH_SETTINGS:
   rates: "{{ lookup('config', application_id, 'services.litellm.rates') }}"
   chain: "{{ LITELLM_ROUTING.chain }}"
 
-LITELLM_SERVED_PROVIDERS: "{{ LITELLM_KEYED_PROVIDERS + [AI_MOCK_PROVIDER] }}"
+LITELLM_SERVED_PROVIDERS: "{{ (LITELLM_KEYED_PROVIDERS | select('in', LITELLM_KEY_PLAN | dict2items | selectattr('value') | map(attribute='key') | list) | list) + [AI_MOCK_PROVIDER] }}"
 LITELLM_UNRANKED_ALIASES: "{{ ([LITELLM_ROUTER_ALIAS] + (AI_FREELLMAPI_MODELS | map(attribute='alias') | list) + (LITELLM_REMOTE_MODELS | selectattr('provider', 'equalto',
   AI_MOCK_PROVIDER) | map(attribute='alias') | list) + LITELLM_AUDIO_ALIASES) | join(',') }}"
 LITELLM_REMOTE_MODELS: "{{ AI_REMOTE_MODELS + AI_FREELLMAPI_MODELS }}"

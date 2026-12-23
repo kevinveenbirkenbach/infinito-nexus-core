@@ -43,7 +43,8 @@ if [ ! -s "$source_dir/SOUL.md" ]; then
     exit 1
 fi
 
-if ! cp -f "$source_dir"/*.md "$target"/; then
+# Exception: the agent owns $target, and cp -f would write through a symlink it left there.
+if ! cp --remove-destination "$source_dir"/*.md "$target"/; then
     alarm "could not copy the charter from $source_dir into $target"
     exit 1
 fi

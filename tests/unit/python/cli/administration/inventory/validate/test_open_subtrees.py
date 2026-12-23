@@ -122,6 +122,27 @@ class TestRepository(unittest.TestCase):
             read_contract(str(self.ROLES)),
         )
 
+    def _gateway_errors(self, litellm: dict) -> list[str]:
+        return compare_application_keys(
+            {"svc-ai-litellm": {"services": {"litellm": litellm}}},
+            "host_vars/example.yml",
+            read_contract(str(self.ROLES)),
+        )
+
+    def test_the_inventory_may_set_the_documented_gateway_quotas(self):
+        quota = {"renews": "*-*-05", "budget": {"amount": 50, "currency": "CHF"}}
+        litellm = {
+            "quotas": {"anthropic": [quota]},
+            "rates": {
+                "currency_usd": {"CHF": 1.2},
+                "token_price_usd_per_mtok": {"freellmapi": 1},
+            },
+        }
+        self.assertEqual(self._gateway_errors(litellm), [])
+
+    def test_a_typo_beside_the_gateway_quotas_still_fails(self):
+        self.assertTrue(self._gateway_errors({"quota": {"anthropic": []}}))
+
     def test_wordpress_options_is_the_open_subtree(self):
         self.assertEqual(
             open_subtree_paths(self.ROLES).get("web-app-wordpress"),

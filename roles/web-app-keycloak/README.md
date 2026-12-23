@@ -123,7 +123,7 @@ The OIDC endpoints of the platform realm under `/realms/` and the static assets 
 The deploy's `kcadm.sh` logins are never refused: every one, in this role and in every other, runs inside the Keycloak container against `KEYCLOAK_SERVER_INTERNAL_URL`. [11_oidc.yml](../../group_vars/all/11_oidc.yml) builds it once from `services.keycloak.ports.internal.http`, and only that container reaches it. While the class of `admin` lacks `any` (`KEYCLOAK_ADMIN_RESTRICTED`), `/` redirects to the account console of the platform realm instead of to `/admin/`, so the CSP health check and the proxy probe, which request `/` from the host itself, stay green. Clients that call `/admin` through the public URL need a source in the class:
 
 - The OpenTalk controller's user search calls the admin REST API from its container, which the `docker` source covers.
-- [web-svc-access-request](../web-svc-access-request/README.md) grants and revokes role groups through `OIDC.URL`, [svc-ai-agent-broker](../svc-ai-agent-broker/README.md) reads memberships, and the Semaphore templates `usage` and `export` read users, all through the public URL from their containers. The `docker` source covers them too; a class without it breaks them without a deploy error.
+- [web-svc-access-request](../web-svc-access-request/README.md) grants and revokes role groups through `OIDC.URL`, and the Semaphore templates `usage` and `export` read users, all through the public URL from their containers. The `docker` source covers them too; a class without it breaks them without a deploy error.
 - Onion visitors arrive on the edge's onion listener, which only the `tor` source admits.
 - The Playwright suites of several roles read and change realm groups through the admin REST API.
 

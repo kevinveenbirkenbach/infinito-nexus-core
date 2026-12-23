@@ -48,7 +48,9 @@ def all_calls(pcent: int, anon_unit: str) -> list[str]:
             "FAKE_PCENT": str(pcent),
             "SYS_SERVICE_CLEANUP_ANONYMOUS_VOLUMES": anon_unit,
         }
-        subprocess.run(["sh", str(SCRIPT), "85"], env=env, check=True, capture_output=True)
+        subprocess.run(
+            ["sh", str(SCRIPT), "85"], env=env, check=True, capture_output=True
+        )
         text = log.read_text(encoding="utf-8")  # nocheck: cache-read -- fake writes it
         return text.splitlines()
 

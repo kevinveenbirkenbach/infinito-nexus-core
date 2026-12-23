@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 PATCH, MINOR, MAJOR = LEVELS
 NUMBER = re.compile(r"\d+")
 SEMVER_PARTS = 3
+SNAPSHOT_DIGITS = 6
 
 
 @dataclass(frozen=True)
@@ -76,9 +77,21 @@ def template(text: str) -> str:
 
     Returns:
         The id with every number replaced by ``#``: two ids of one family
-        share it, a dated snapshot or another family does not.
+        share it, another family does not. A dated snapshot shares it with an
+        id of as many numbers; :func:`is_snapshot` tells the two apart.
     """
     return NUMBER.sub("#", text)
+
+
+def is_snapshot(text: str) -> bool:
+    """
+    Args:
+        text: a model id.
+
+    Returns:
+        Whether it carries a date written as one number, such as ``20270301``.
+    """
+    return any(len(found) >= SNAPSHOT_DIGITS for found in NUMBER.findall(text))
 
 
 def same_major(old: str, new: str) -> bool:

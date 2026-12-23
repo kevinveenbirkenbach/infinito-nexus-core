@@ -31,6 +31,7 @@ HEALTH_RUNTIME_SHARED_OUTPUTS:
   - "{{ [ DIR_VAR_LIB, 'hlth-runtime', 'report.json' ] | path_join }}"
   - "{{ [ DIR_METRICS_TEXTFILE, 'infinito_hlth_runtime.prom' ] | path_join }}"
 HEALTH_RUNTIME_LOGROTATE_FILE: "{{ [ '/etc/logrotate.d', system_service_id ] | path_join }}"
+HEALTH_RUNTIME_LOGROTATE_FORMER_FILE: /etc/logrotate.d/sys-ctl-hlth-runtime
 HEALTH_RUNTIME_HOST_EXCLUDES: "{{ HEALTH_RUNTIME_HOST_EXCLUDES_BUILTIN + lookup('config', 'svc-ctl-hlth-runtime', 'services.runtime.host_excludes') }}"
 HEALTH_RUNTIME_HOST_EXCLUDE_NAMES:
   - node_modules

@@ -1,4 +1,18 @@
 ---
+- name: "🗑️ Revoke the root rights of '{{ HERMES_TERMINAL_USER }}'"
+  ansible.builtin.include_tasks: terminal/revoke.yml
+  when: HERMES_TERMINAL_MODE != 'root'
+
+- name: "🔍 List the accounts of {{ inventory_hostname }}"
+  ansible.builtin.getent:
+    database: passwd
+
+- name: "🗑️ Revoke the root rights of the terminal accounts an earlier setting named"
+  ansible.builtin.file:
+    path: "{{ [HERMES_TERMINAL_SUDOERS | dirname, item] | path_join }}"
+    state: absent
+  loop: "{{ HERMES_TERMINAL_FORMER_USERS }}"
+
 - name: "📸 Snapshot {{ inventory_hostname }} now and daily"
   ansible.builtin.include_tasks: terminal/snapshot.yml
   when: HERMES_SNAPSHOT_ENABLED | bool
@@ -7,6 +21,12 @@
   ansible.builtin.include_tasks: terminal/retire.yml
   when: not (HERMES_SNAPSHOT_ENABLED | bool)
 
+- name: "🗑️ Remove the terminal accounts an earlier setting named"
+  ansible.builtin.include_tasks: terminal/former.yml
+  loop: "{{ HERMES_TERMINAL_FORMER_USERS }}"
+  loop_control:
+    loop_var: hermes_terminal_former_user
+
 - name: "👤 Provide the terminal account '{{ HERMES_TERMINAL_USER }}'"
   ansible.builtin.include_tasks: terminal/account.yml
   when: HERMES_TERMINAL_ENABLED | bool
@@ -14,10 +34,6 @@
 - name: "🔐 Grant '{{ HERMES_TERMINAL_USER }}' logged root rights"
   ansible.builtin.include_tasks: terminal/sudo.yml
   when: HERMES_TERMINAL_MODE == 'root'
-
-- name: "🗑️ Revoke the root rights of '{{ HERMES_TERMINAL_USER }}'"
-  ansible.builtin.include_tasks: terminal/revoke.yml
-  when: HERMES_TERMINAL_MODE != 'root'
 
 - name: "🗑️ Remove the terminal login of '{{ HERMES_TERMINAL_USER }}'"
   ansible.builtin.include_tasks: terminal/remove.yml

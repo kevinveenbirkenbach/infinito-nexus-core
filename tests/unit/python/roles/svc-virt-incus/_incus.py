@@ -12,6 +12,7 @@ from ansible.plugins.filter.core import (
     extract,
     list_of_dict_key_value_elements_to_dict,
 )
+from ansible.plugins.test.core import changed
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from plugins.filter import api_listener
@@ -90,6 +91,10 @@ def environment() -> Environment:
     env.filters["from_json"] = json.loads
     env.filters["extract"] = extract
     env.filters["zip"] = zip
+    env.filters["difference"] = lambda left, right: [
+        item for item in left if item not in right
+    ]
+    env.tests["changed"] = changed
     return env
 
 
@@ -138,6 +143,7 @@ def ruleset(
     workspaces: dict | None = None,
     listen: str | None = None,
     instances: dict | None = None,
+    uplink: str | StrictUndefined = UPLINK,
 ) -> str:
     """Args:
         template: the nftables template.
@@ -145,9 +151,10 @@ def ruleset(
         workspaces: ``services.incus.workspaces``, the role's default when None.
         listen: ``services.incus.api.listen``, the role's default when None.
         instances: ``services.incus.instances``, none when None.
+        uplink: the interface of the host's default route.
 
     Returns:
-        The rendered ruleset, with ``UPLINK`` as the host's uplink.
+        The rendered ruleset.
     """
     return render(
         template,
@@ -163,7 +170,7 @@ def ruleset(
             "INCUS_NETWORK": INCUS["network"],
             "INCUS_INSTANCES": instances or {},
             "INCUS_INSTANCE_NETWORK": INCUS["instance_network"],
-            "INCUS_INSTANCE_UPLINK": UPLINK,
+            "INCUS_INSTANCE_UPLINK": uplink,
             "INCUS_INSTANCE_PRIVATE_RANGES": VARS["INCUS_INSTANCE_PRIVATE_RANGES"],
         },
     )

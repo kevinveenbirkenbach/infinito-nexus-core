@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import json
 import re
 import unittest
@@ -12,6 +13,7 @@ from ansible.template import Templar
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
+from utils.networks.wireguard_provider import plan
 from utils.roles.mapping import ROLE_FILE_TASKS_MAIN, ROLE_FILE_VARS_MAIN
 from utils.templating.ansible import _trust_as_template
 
@@ -24,6 +26,7 @@ KILLSWITCH = f"{ROLE}/templates/nftables.conf.j2"
 FIREWALL_VARS = f"{PROJECT_ROOT}/roles/svc-net-firewall/{ROLE_FILE_VARS_MAIN}"
 FIREWALL_INCLUDE = "svc-net-firewall"
 CONTRACT = f"{PROJECT_ROOT}/group_vars/all/21_wireguard.yml"
+ROLE_GATE = f"{PROJECT_ROOT}/roles/sys-svc-compose/tasks/utils/scope/killswitch.yml"
 UNIT_MODULE = "ansible.builtin.systemd_service"
 KEY = "A" * 43 + "="
 
@@ -343,6 +346,46 @@ class TestStaleScopeNetwork(unittest.TestCase):
             with self.subTest(label):
                 self.assertEqual(refused, _runs(task, variables))
 
+    def _role_admitted(self, tasks: list[dict]) -> bool:
+        planned = plan(
+            _profile(
+                scope={"roles": [SCOPED_ROLE], "bridges": []},
+                address="10.150.20.30/32",
+                dns=PROVIDER_DNS,
+                forwards=[],
+                lan_ports=[],
+                lan_egress=[],
+                mesh=[],
+            ),
+            meshes={},
+            role_subnets={SCOPED_ROLE: "192.168.101.0/24"},
+            local_v4=["10.0.0.0/8"],
+        )
+        refusal = next(i for i, task in enumerate(tasks) if task["name"] == STALE)
+        loaded = any(
+            task.get("ansible.builtin.include_role", {}).get("name") == FIREWALL_INCLUDE
+            for task in tasks[:refusal]
+        )
+        listed = {"nftables": [{"set": {"elem": planned["scope_ifaces"]}}]}
+        gate = next(
+            task for task in _tasks(ROLE_GATE) if "ansible.builtin.assert" in task
+        )
+        variables = {
+            "container_bridge_name": planned["bridges"][SCOPED_ROLE],
+            "egress_scope_killswitch": {
+                "rc": 0 if loaded else 1,
+                "stdout": json.dumps(listed) if loaded else "",
+            },
+            **{key: _trust_as_template(value) for key, value in gate["vars"].items()},
+        }
+        return _holds(gate, variables)
+
+    def test_the_redeploy_the_refusal_asks_for_is_admitted(self) -> None:
+        tasks = _tasks(PROVIDER)
+        self.assertTrue(self._role_admitted(tasks))
+        without = [task for task in tasks if "ansible.builtin.include_role" not in task]
+        self.assertFalse(self._role_admitted(without))
+
 
 def _leftovers(*exists: bool) -> dict:
     return {
@@ -389,13 +432,42 @@ class TestRoleScopeGateway(unittest.TestCase):
 
     def test_a_role_scope_needs_an_engine_with_gateway_priorities(self) -> None:
         task = _task(PROVIDER, ENGINE)
-        variables = _role_vars(WIREGUARD_PROVIDER=self.profile)
+        variables = _role_vars(
+            WIREGUARD_PROVIDER=self.profile, wireguard_docker_found={"rc": 0}
+        )
         for version, holds in (("28.0.0", True), ("29.1.2", True), ("27.5.1", False)):
             with self.subTest(version=version):
                 variables["wireguard_docker_version"] = _engine(version)
                 self.assertEqual(holds, _holds(task, variables))
         bridges_only = _role_vars(WIREGUARD_PROVIDER=_profile())
         self.assertTrue(_holds(task, bridges_only))
+
+    def _docker_calls(self, engine: dict) -> list[str]:
+        variables = _role_vars(
+            WIREGUARD_PROVIDER=self.profile,
+            wireguard_docker_found=engine,
+            wireguard_docker_version={"skipped": True},
+        )
+        calls = []
+        for task in _tasks(PROVIDER):
+            argv = task.get("ansible.builtin.command", {}).get("argv", [])
+            include = str(task.get("ansible.builtin.include_tasks", ""))
+            if argv[:1] != ["docker"] and RUNNING not in include:
+                continue
+            looped = "loop" not in task or _evaluate(task["loop"], variables)
+            if looped and _runs(task, variables):
+                calls.append(task["name"])
+        return calls
+
+    def test_a_host_without_an_engine_is_not_asked_about_its_containers(self) -> None:
+        self.assertEqual([], self._docker_calls({"rc": 127}))
+        self.assertTrue(self._docker_calls({"rc": 0}))
+        variables = _role_vars(
+            WIREGUARD_PROVIDER=self.profile,
+            wireguard_docker_found={"rc": 127},
+            wireguard_docker_version={"skipped": True},
+        )
+        self.assertTrue(_holds(_task(PROVIDER, ENGINE), variables))
 
     def _refused(self, *containers: dict) -> bool:
         block = _task(PROVIDER, GATEWAY)
@@ -477,12 +549,15 @@ class TestScopedProjects(unittest.TestCase):
         )
 
 
+TEARDOWN = "03_provider_absent.yml"
+
+
 class TestTeardown(unittest.TestCase):
     def test_the_absent_path_runs_on_every_disabled_host_meshless_or_not(self) -> None:
         include = next(
             task
             for task in _tasks(MAIN)
-            if task.get("ansible.builtin.include_tasks") == "03_provider_absent.yml"
+            if task.get("ansible.builtin.include_tasks") == TEARDOWN
         )
         for mode, meshes in (("compose", []), ("compose", ["wg0"]), ("swarm", [])):
             for enabled in (True, False):
@@ -494,6 +569,34 @@ class TestTeardown(unittest.TestCase):
                 )
                 with self.subTest(mode=mode, meshes=meshes, enabled=enabled):
                     self.assertEqual(not enabled, _runs(include, variables))
+
+    def test_a_switch_that_is_no_boolean_is_refused_before_the_teardown(self) -> None:
+        for enabled, refused in (
+            (True, False),
+            (False, False),
+            ("true", True),
+            ("false", True),
+            (1, True),
+        ):
+            variables = _role_vars(
+                IS_COMPOSE_MODE=True,
+                WIREGUARD_MESH_NAMES=[],
+                WIREGUARD_PROVIDER=_profile(enabled=enabled),
+                run_once_svc_net_wireguard=True,
+            )
+            before_teardown = itertools.takewhile(
+                lambda task: task.get("ansible.builtin.include_tasks") != TEARDOWN,
+                _tasks(MAIN),
+            )
+            with self.subTest(enabled=enabled):
+                self.assertEqual(
+                    refused,
+                    any(
+                        not _holds(task, variables)
+                        for task in before_teardown
+                        if "ansible.builtin.assert" in task
+                    ),
+                )
 
     def test_disabling_removes_tunnel_and_table(self) -> None:
         firewall = load_yaml_any(FIREWALL_VARS)

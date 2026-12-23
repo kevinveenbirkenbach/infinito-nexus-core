@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 import unittest
 import unittest.mock
 from collections import Counter
 
 from ansible.errors import AnsibleFilterError
+from jinja2 import StrictUndefined
 
 from tests.utils.ansible_assert import assert_task
 from utils.cache.yaml import load_yaml_any
@@ -489,9 +491,24 @@ class TestInstanceBridgeFirewall(unittest.TestCase):
             self, ruleset(NFTABLES, [OPTED_IP], instances={"pi": _container()})
         )
 
+    def test_an_instance_that_left_the_inventory_stays_confined(self):
+        _check_bridge_filter(self, ruleset(NFTABLES, [OPTED_IP], instances={}))
+
+    def test_a_host_without_an_uplink_keeps_the_bridge_closed(self):
+        text = ruleset(NFTABLES, [OPTED_IP], uplink=StrictUndefined(name="interface"))
+        for iif, oif in ((NETWORK["name"], UPLINK), (UPLINK, NETWORK["name"])):
+            self.assertTrue(dropped(text, "forward", iif=iif, oif=oif), (iif, oif))
+
     def test_a_ruleset_blind_to_the_instances_fails_the_check(self):
+        blind = "".join(
+            line
+            for line in NFTABLES.splitlines(keepends=True)
+            if "INCUS_INSTANCE_NETWORK" not in line
+        )
         with self.assertRaises(AssertionError):
-            _check_bridge_filter(self, ruleset(NFTABLES, [OPTED_IP]))
+            _check_bridge_filter(
+                self, ruleset(blind, [OPTED_IP], instances={"pi": _container()})
+            )
 
 
 class TestSnapshotGrants(unittest.TestCase):
@@ -580,6 +597,60 @@ def _check_reconcile(case: unittest.TestCase, wanted) -> None:
     case.assertEqual(body["architecture"], "x86_64")
     case.assertNotEqual(body, drifted)
     case.assertEqual(wanted(body, config, devices), body)
+
+
+def _role_tasks(name: str) -> list[dict]:
+    return load_yaml_any(str(ROLE / "tasks" / name), default_if_missing=[])
+
+
+def _reported(declared: dict, held: list[dict]) -> list[str]:
+    scope = {"INCUS_INSTANCES": declared, "svc_virt_incus_home_instances": held}
+    apply = next(
+        task
+        for task in _role_tasks("converge.yml")
+        if task.get("ansible.builtin.include_tasks") == "instances.yml"
+    )
+    if not evaluate(str(apply.get("when", True)), scope):
+        return []
+    report = next(
+        task for task in _role_tasks("instances.yml") if "ansible.builtin.debug" in task
+    )
+    return [entry["name"] for entry in evaluate(report["loop"], scope)]
+
+
+class TestLeftInstances(unittest.TestCase):
+    def test_every_instance_that_left_the_inventory_is_reported(self):
+        held = [{"name": name, "project": f"home-{name}"} for name in ("pi", "cam")]
+        for declared, expected in (
+            ({"pi": _container(), "cam": _container(ipv4=OTHER_IP)}, []),
+            ({"pi": _container()}, ["cam"]),
+            ({}, ["pi", "cam"]),
+        ):
+            self.assertEqual(_reported(declared, held), expected, list(declared))
+
+
+class TestInstanceStart(unittest.TestCase):
+    def test_only_an_instance_that_never_ran_is_started(self):
+        start = next(
+            task
+            for task in _role_tasks("instances/apply.yml")
+            if "start" in str(task.get("ansible.builtin.command", {}).get("argv"))
+        )
+        for created, volatile, starts in (
+            (True, {}, True),
+            (False, {"volatile.uuid": "1"}, True),
+            (False, {"volatile.last_state.power": "STOPPED"}, False),
+            (False, {"volatile.last_state.power": "RUNNING"}, False),
+        ):
+            scope = {
+                "svc_virt_incus_home_created": {"changed": created},
+                "svc_virt_incus_home_current": {
+                    "stdout": json.dumps({"config": volatile})
+                },
+            }
+            self.assertEqual(
+                bool(evaluate(start["when"], scope)), starts, (created, volatile)
+            )
 
 
 class TestInstanceReconcile(unittest.TestCase):

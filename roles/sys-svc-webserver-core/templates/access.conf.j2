@@ -13,7 +13,16 @@ map "$server_port:$edge_onion_arrival" $edge_onion_listener {
   "{{ access_edge.ACCESS_ONION_PORT }}:1" 1;
 {% endif %}
 }
-{% for access_name, access_class in lookup('access_classes').items() %}
+{% set access_known = lookup('access_classes') %}
+{% set access_guards = access_vhost_guards.stdout_lines if access_vhost_guards is defined else [] %}
+{% for access_name in access_guards | map('regex_replace', '^if \\(\\$access_(\\w+) = 0\\)$', '\\1') | unique | sort %}
+{% if access_name not in access_known %}
+map $server_port $access_{{ access_name }} {
+  default 0;
+}
+{% endif %}
+{% endfor %}
+{% for access_name, access_class in access_known.items() %}
 geo $edge_source_{{ access_name }} {
   default {{ access_class.default }};
 {% for cidr in access_class.allowed %}
