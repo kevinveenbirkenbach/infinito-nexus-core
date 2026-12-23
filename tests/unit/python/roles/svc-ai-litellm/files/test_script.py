@@ -17,6 +17,8 @@ from plugins.filter.litellm.key_pool import litellm_key_watch_keys
 from . import PROJECT_ROOT
 
 SCRIPT_PATH = PROJECT_ROOT / "roles/svc-ai-litellm/files/python/script.py"
+PROBE_PATH = SCRIPT_PATH.with_name("probe.py")
+STATUS = {"alive": 200, "dead": 401, "unknown": None}
 NOW = 1_800_000_000.0
 TODAY = "2026-12-16"
 HOUR = 3600
@@ -38,28 +40,54 @@ def load_script() -> object:
     return module
 
 
+def load_probe() -> object:
+    spec = importlib.util.spec_from_file_location("key_watch_probe", PROBE_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 MODULE = load_script()
+PROBE = load_probe()
 
 
 class Host:
     """
     Args:
-        verdicts: key variable -> verdict the in-container probe reports.
+        verdicts: key variable -> what the provider thinks of the key in it.
         probe_exit: exit status of the container exec.
+
+    ``held`` maps a key variable to the key the container holds in it; a
+    variable it does not name holds a key of its own.
     """
 
     def __init__(self, verdicts, probe_exit=0):  # nocheck: clean.default-value -- stub
         self.verdicts = verdicts
+        self.held: dict[str, str] = {}
         self.probe_exit = probe_exit
         self.probed: list[list[str]] = []
         self.alarms: list[str] = []
 
+    def _probe(self, request):
+        environ = {
+            key["env"]: self.held.get(key["env"], f"first-{key['env']}")
+            for key in request["keys"]
+        }
+        env_of = {value: env for env, value in environ.items()}
+        asked: list[str] = []
+
+        def fetch(_url, headers, _timeout):
+            env = env_of[headers["x-api-key"]]
+            asked.append(env)
+            return STATUS[self.verdicts.get(env, "unknown")]
+
+        answer = PROBE.probe(request, environ, fetch)
+        self.probed.append(asked)
+        return answer
+
     def run(self, argv, **kwargs):
         if argv[0] == "container":
-            asked = [key["env"] for key in json.loads(kwargs["input"])["keys"]]
-            self.probed.append(asked)
-            known = self.verdicts.get
-            answer = {env: known(env, "unknown") for env in asked}
+            answer = self._probe(json.loads(kwargs["input"]))
             return subprocess.CompletedProcess(
                 argv, self.probe_exit, json.dumps(answer), ""
             )
@@ -138,6 +166,30 @@ class TestKeyWatcher(unittest.TestCase):
         self.assertEqual(len(messages), 1)
         self.assertIn("ultra-2", messages[0])
         self.assertTrue(self.watcher.state()["keys"]["ANTHROPIC_API_KEY_2"]["routable"])
+
+    def test_a_replaced_key_does_not_inherit_the_dead_state(self) -> None:
+        for verdict in ("alive", "unknown"):
+            with self.subTest(verdict=verdict):
+                watcher = Watcher()
+                self.addCleanup(watcher.close)
+                host = Host({"ANTHROPIC_API_KEY_2": "dead"})
+                watcher.run(host)
+                host.held["ANTHROPIC_API_KEY_2"] = "replacement"
+                host.verdicts["ANTHROPIC_API_KEY_2"] = verdict
+                watcher.run(host, now=NOW + 900)
+                self.assertIn("ANTHROPIC_API_KEY_2", host.probed[-1])
+                entry = watcher.state()["keys"]["ANTHROPIC_API_KEY_2"]
+                self.assertTrue(entry["routable"])
+
+    def test_a_replacement_that_is_dead_as_well_is_reported_once(self) -> None:
+        host = Host({"ANTHROPIC_API_KEY": "alive", "ANTHROPIC_API_KEY_2": "dead"})
+        self.watcher.run(host)
+        host.held["ANTHROPIC_API_KEY_2"] = "replacement"
+        messages = self.watcher.run(host, now=NOW + 900)
+        self.assertEqual(len(messages), 1)
+        self.assertIn("ultra-2", messages[0])
+        self.assertEqual(self.watcher.run(host, now=NOW + 1800), [])
+        self.assertNotIn("ANTHROPIC_API_KEY_2", host.probed[-1])
 
     def test_an_inconclusive_probe_keeps_the_last_verdict(self) -> None:
         host = Host({"ANTHROPIC_API_KEY": "dead"})

@@ -25,7 +25,7 @@ STATE_FILE = "key_state.json"
 PROBE_SOURCE = Path(__file__).with_name("probe.py")
 ALIVE = "alive"
 DEAD = "dead"
-UNSEEN = {"alive": True, "probed": 0}
+UNSEEN = {"alive": True, "probed": 0, "digest": None}
 
 
 def planned_orders(settings, today):
@@ -64,9 +64,11 @@ def due_keys(settings, previous, orders, now):
         now: the current epoch seconds.
 
     Returns:
-        The keys to probe this run: every planned key last seen alive or never
-        seen, and every dead one whose last probe is ``dead_probe_interval``
-        seconds old.
+        Every planned key as the probe takes it, ``{env, provider, resting}``.
+        ``resting`` is None for a key to probe this run: one last seen alive
+        or never seen, and a dead one whose last probe is
+        ``dead_probe_interval`` seconds old. For another dead key it is the
+        digest of the key that died, so the probe asks for its replacement.
     """
     due = []
     interval = float(settings["dead_probe_interval"])
@@ -74,8 +76,14 @@ def due_keys(settings, previous, orders, now):
         if key["env"] not in orders:
             continue
         last = {**UNSEEN, **(previous.get(key["env"]) or {})}
-        if last["alive"] or now - float(last["probed"]) >= interval:
-            due.append(key)
+        rests = not last["alive"] and now - float(last["probed"]) < interval
+        due.append(
+            {
+                "env": key["env"],
+                "provider": key["provider"],
+                "resting": last["digest"] if rests else None,
+            }
+        )
     return due
 
 
@@ -84,25 +92,30 @@ def merge(settings, previous, verdicts, orders, now):
     Args:
         settings: the watcher settings the role renders.
         previous: ``{key_env: entry}`` of the last run.
-        verdicts: ``{key_env: alive|dead|unknown}`` of this run's probes.
+        verdicts: ``{key_env: {verdict, digest}}`` of this run's probes, the
+            verdict one of alive, dead and unknown.
         orders: the keys today's plan keeps, as ``planned_orders`` returns.
         now: the current epoch seconds.
 
     Returns:
         ``(keys, changes)``: the new ``{key_env: entry}`` and the
-        ``(label, provider, alive)`` of every key whose liveness flipped. An
-        ``unknown`` verdict keeps the previous liveness; a key never seen
-        counts as alive before its first probe.
+        ``(label, provider, alive)`` of every key whose liveness flipped, and
+        of a replacement that is dead as well. An ``unknown`` verdict keeps
+        the previous liveness; a key never seen, or one that replaced the
+        last seen, counts as alive before its first probe.
     """
     keys = {}
     changes = []
     for key in settings["keys"]:
         env = key["env"]
         last = {**UNSEEN, **(previous.get(env) or {})}
+        answer = {"verdict": None, "digest": None, **verdicts.get(env, {})}
+        held = answer["digest"] or last["digest"]
+        replaced = last["digest"] not in (None, held)
         was_alive = bool(last["alive"])
-        verdict = verdicts.get(env)
-        alive = was_alive if verdict not in (ALIVE, DEAD) else verdict == ALIVE
-        last_probed = last["probed"]
+        alive = was_alive or replaced
+        if answer["verdict"] in (ALIVE, DEAD):
+            alive = answer["verdict"] == ALIVE
         planned = env in orders
         keys[env] = {
             "provider": key["provider"],
@@ -111,9 +124,10 @@ def merge(settings, previous, verdicts, orders, now):
             "planned": planned,
             "routable": alive and planned,
             "order": orders.get(env),
-            "probed": now if env in verdicts else last_probed,
+            "probed": now if env in verdicts else last["probed"],
+            "digest": held,
         }
-        if alive != was_alive:
+        if alive != was_alive or (replaced and not alive):
             changes.append((key["label"], key["provider"], alive))
     return keys, changes
 
@@ -136,12 +150,12 @@ def run_probe(settings, keys, run):
     """
     Args:
         settings: the watcher settings the role renders.
-        keys: the keys to probe.
+        keys: the keys to probe, as ``due_keys`` returns them.
         run: ``subprocess.run`` or a stand-in.
 
     Returns:
-        ``{key_env: verdict}``; empty when the container could not be asked,
-        which leaves every key as it was.
+        ``{key_env: {verdict, digest}}``; empty when the container could not
+        be asked, which leaves every key as it was.
     """
     if not keys:
         return {}
@@ -149,7 +163,7 @@ def run_probe(settings, keys, run):
     request = {
         "timeout": timeout,
         "probes": settings["probes"],
-        "keys": [{"env": key["env"], "provider": key["provider"]} for key in keys],
+        "keys": keys,
     }
     result = run(
         [

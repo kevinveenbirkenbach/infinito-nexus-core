@@ -4,12 +4,14 @@ Inputs:
     environment of the LiteLLM container.
 
 Outputs:
-    ``{variable: verdict}`` on standard output: the variable names and one of
-    ``alive``, ``dead`` or ``unknown``, nothing else.
+    ``{variable: {verdict, digest}}`` on standard output: the variable names,
+    one of ``alive``, ``dead`` or ``unknown`` and a truncated digest that tells
+    one key from the next, never a key.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -22,6 +24,22 @@ DEAD = "dead"
 UNKNOWN = "unknown"
 DEAD_STATUSES = (401, 403)
 ANTHROPIC_VERSION = "2023-06-01"
+DIGEST_LENGTH = 8
+
+
+def digest(value):
+    """
+    Args:
+        value: the content of a key variable, or None.
+
+    Returns:
+        The first ``DIGEST_LENGTH`` hex digits of its SHA-256, too few to
+        check a guessed key against; None for a variable without a value.
+    """
+    key = (value or "").strip()
+    if not key:
+        return None
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:DIGEST_LENGTH]
 
 
 def headers(auth, key):
@@ -86,27 +104,34 @@ def probe(request, environ, fetch=None):
     """
     Args:
         request: ``{timeout, probes: {provider: {url, auth}}, keys: [{env,
-            provider}]}``.
+            provider, resting}]}``; ``resting`` is the digest of a key that is
+            not due, None for one that is.
         environ: where the key values are read from, by variable name.
         fetch: ``(url, headers, timeout) -> status | None``; None asks the
             provider over HTTPS.
 
     Returns:
-        ``{env: verdict}`` for every requested key; a variable that holds no
-        value is ``unknown``, since the container may predate the key.
+        ``{env: {verdict, digest}}`` for every requested key but the resting
+        ones the variable still holds; a variable that holds no value is
+        ``unknown``, since the container may predate the key.
     """
     timeout = request["timeout"]
     fetch = fetch or fetch_status
 
     def one(key):
         value = (environ.get(key["env"]) or "").strip()
-        if not value:
-            return key["env"], UNKNOWN
+        held = digest(value)
+        if held is None:
+            return key["env"], {"verdict": UNKNOWN, "digest": None}
         spec = request["probes"][key["provider"]]
         status = fetch(spec["url"], headers(spec["auth"], value), timeout)
-        return key["env"], verdict(status)
+        return key["env"], {"verdict": verdict(status), "digest": held}
 
-    keys = request["keys"]
+    keys = [
+        key
+        for key in request["keys"]
+        if key["resting"] is None or key["resting"] != digest(environ.get(key["env"]))
+    ]
     if not keys:
         return {}
     with ThreadPoolExecutor(max_workers=min(len(keys), 8)) as pool:

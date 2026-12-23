@@ -8,11 +8,14 @@ Outputs:
     minus the ones whose key is dead or expired, in the order the watcher
     ranked today. A deployment without ``model_info.key_env`` is left
     untouched, and a missing, unreadable or stale state file changes nothing.
+    So does an entry written for another key than the one this container holds.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import time
 from pathlib import Path
 
@@ -59,11 +62,32 @@ def fresh_keys(state, now):
     return state["keys"] if fresh else {}
 
 
+def own_keys(keys, environ):
+    """
+    Args:
+        keys: ``{key_env: entry}`` as ``fresh_keys`` returns it.
+        environ: where the gateway holds its keys, by variable name.
+
+    Returns:
+        The entries without those whose digest belongs to another key: a
+        deploy replaced it since the watcher last ran, and the old verdict
+        says nothing about the new one.
+    """
+    own = {}
+    for env, entry in keys.items():
+        seen = entry.get("digest")
+        key = (environ.get(env) or "").strip()
+        held = hashlib.sha256(key.encode("utf-8")).hexdigest()
+        if not seen or not key or held.startswith(seen):
+            own[env] = entry
+    return own
+
+
 def apply_state(deployments, keys):
     """
     Args:
         deployments: the healthy deployments LiteLLM is about to choose from.
-        keys: ``{key_env: {routable, order}}`` as ``fresh_keys`` returns it.
+        keys: ``{key_env: {routable, order}}`` as ``own_keys`` returns it.
 
     Returns:
         The deployments whose key is routable, each carrying the order of its
@@ -112,7 +136,7 @@ class KeyStateFilter(CustomLogger):
         if stamp != self._stamp:
             self._stamp = stamp
             self._state = None if stamp is None else read_state(self._path)
-        return fresh_keys(self._state, self._clock())
+        return own_keys(fresh_keys(self._state, self._clock()), os.environ)
 
     async def async_filter_deployments(  # nocheck: clean.parameters -- signature fixed by LiteLLM's CustomLogger hook
         self,
