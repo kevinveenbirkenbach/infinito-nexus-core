@@ -19,7 +19,7 @@ The surface speaks FLORES-200 codes (`deu_Latn`, `bel_Cyrl`, `amh_Ethi`), which 
 
 ## Checkpoints
 
-`services.nllb-engine.model` selects the checkpoint. The sizes upstream publishes, with the resident memory the server needs for them in float32 and their relative quality:
+`models.nllb-200-distilled-600m.repo` selects the checkpoint. The sizes upstream publishes, with the resident memory the server needs for them in float32 and their relative quality:
 
 | Checkpoint | Parameters | Weights on disk | Resident | Quality |
 | --- | --- | --- | --- | --- |
