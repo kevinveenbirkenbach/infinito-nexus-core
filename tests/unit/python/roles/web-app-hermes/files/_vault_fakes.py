@@ -89,7 +89,8 @@ def _entry_command(
         return 1, "", f"entry {entry} {'exists' if exists else 'not found'}"
     if command == "show":
         if "-a" in rest:
-            return 0, entries[entry]["Password"] + "\n", ""
+            names = [rest[at + 1] for at, word in enumerate(rest) if word == "-a"]
+            return 0, "".join(f"{entries[entry][name]}\n" for name in names), ""
         shown = {**entries[entry], "Password": "PROTECTED"}
         return (
             0,

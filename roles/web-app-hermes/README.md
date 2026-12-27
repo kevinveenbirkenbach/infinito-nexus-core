@@ -135,6 +135,18 @@ Trust boundary: the bootstrap secret belongs to the agent's own uid, so the agen
 
 Services read their credentials at start-up: `services.hermes.vault.exports` maps an environment variable to an entry, for example `GITHUB_TOKEN: GitHub/token`, and the agent's `secrets.command` source exports the entry's password before the gateway starts.
 
+### Forms watch
+
+`services.hermes.vault.forms_entry` is empty, and the watch is off. An inventory that names an entry, for example `Nextcloud/forms`, lets the agent notice new answers in its own private Nextcloud forms without a model call per check. The checks use an app password of their own; the bootstrap app password only opens the database.
+
+1. The agent calls `forms_login_start`. The operator approves it, and the tool answers with a `login_url` of [Nextcloud's login flow v2](https://docs.nextcloud.com/server/latest/developer_manual/client_apis/LoginFlow/index.html#login-flow-v2).
+2. The agent opens that address in its browser, signed in as its own account, and grants the access. `forms_login_finish` fetches the app password and writes it with the login name into the entry. The token that fetches it stays in the memory of the agent process, so a restart in between needs a new start. A password that another account granted or that cannot be stored is revoked again.
+3. `form_fingerprint` with `form`, or `python3 /opt/data/plugins/infinito-vault/__init__.py form-fingerprint <id>`, sends two GET requests and prints one fingerprint, an HMAC of the answers. It refuses a form that belongs to another account, is open to all accounts or anonymous, or has any share but one submit-only user share.
+
+A script below `/opt/data/scripts` that runs the command is a `monitor_script` for a Hermes cron job: the job wakes the agent only when the fingerprint changes, and on its first run. Every check downloads and opens the database once. A check that fails exits non-zero and prints no fingerprint.
+
+Nextcloud cannot limit an app password to Forms or to reading: that limit holds in this code only. The password is listed as `Hermes Forms watch` under the security settings of the account. Switch off `Allow filesystem access` for it there after the sign-in, so that it cannot open the account's files, the vault database included; revoke it in the same place. For a new one, delete the entry afterwards and start again.
+
 ### Sharing and revocation
 
 Share the database file from the agent's Nextcloud with the operator's account and open it there with KeePassXC and the master password. Revoking the app password in Nextcloud, or changing the master password, stops every access of the agent at once.

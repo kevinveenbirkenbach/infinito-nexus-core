@@ -13,24 +13,35 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 STORE_FILE = "credential_store.py"
+FORMS_FILE = "nextcloud_forms.py"
 TOOL_NAME = "credential_vault"
 TOOLSET = "infinito_vault"
-ACTIONS = ("list", "show", "add", "edit", "delete", "import_env", "share_upload")
+FORMS_ACTIONS = ("forms_login_start", "forms_login_finish", "form_fingerprint")
+ACTIONS = (
+    "list",
+    "show",
+    "add",
+    "edit",
+    "delete",
+    "import_env",
+    "share_upload",
+    *FORMS_ACTIONS,
+)
+FORMS_ENV = "HERMES_VAULT_FORMS_ENTRY"
 SHAREABLE_ENV = "HERMES_VAULT_SHAREABLE_PATHS"
 LINK_SUFFIX = "-link"
 
 
-def _load_store() -> object:
-    spec = importlib.util.spec_from_file_location(
-        "infinito_credential_store", Path(__file__).with_name(STORE_FILE)
-    )
+def _load(name: str, file: str) -> object:
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(file))
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
 
-store = _load_store()
+store = _load("infinito_credential_store", STORE_FILE)
+forms = _load("infinito_nextcloud_forms", FORMS_FILE)
 
 
 def handle(
@@ -50,7 +61,7 @@ def handle(
     try:
         factory = vault_factory or (lambda: store.Vault(store.Settings(environment)))
         return json.dumps(_dispatch(factory(), args, environment))
-    except (store.VaultError, ValueError) as error:
+    except (store.VaultError, forms.FormsError, ValueError) as error:
         return json.dumps({"error": str(error)})
 
 
@@ -61,6 +72,8 @@ def _dispatch(vault: object, args: dict, env: dict) -> dict:
         raise store.VaultError(f"action must be one of {', '.join(ACTIONS)}")
     if action == "list":
         return {"entries": vault.list(str(args.get("group") or ""))}
+    if action in FORMS_ACTIONS:
+        return _forms(vault, action, args, env)
     if not entry:
         raise store.VaultError(f"{action} needs an entry")
     if action == "show":
@@ -70,6 +83,25 @@ def _dispatch(vault: object, args: dict, env: dict) -> dict:
     if action in SPECIAL:
         return SPECIAL[action](vault, entry, args, env)
     return _store(vault, action, entry, args)
+
+
+def _forms_entry(env: dict) -> str:
+    entry = env.get(FORMS_ENV) or ""
+    if not entry:
+        raise store.VaultError(
+            "the Forms watch is off; services.hermes.vault.forms_entry names its entry"
+        )
+    return entry
+
+
+def _forms(vault: object, action: str, args: dict, env: dict) -> dict:
+    entry = _forms_entry(env)
+    if action == "forms_login_start":
+        return {"entry": entry, "login_url": forms.start(vault, entry)}
+    if action == "forms_login_finish":
+        return {"entry": entry, "result": forms.finish(vault, entry)}
+    form = args.get("form")
+    return {"form": form, "fingerprint": forms.fingerprint(vault, entry, form)}
 
 
 def _import_env(vault: object, entry: str, args: dict, env: dict) -> dict:
@@ -150,8 +182,12 @@ SCHEMA = {
         "value of an allowlisted environment variable (variable) as an entry's password. "
         "share_upload creates a password-protected, upload-only public link to an allowlisted "
         "Nextcloud folder (path) and stores its password in entry and the link in entry-link. "
-        "Passwords and links never appear in an answer; services get them at start-up. A "
-        "delete waits until the operator approves it."
+        "Passwords and links never appear in an answer; services get them at start-up. "
+        "forms_login_start returns a login_url: grant it in the browser as your own Nextcloud "
+        "account, then forms_login_finish stores the new app password in the configured entry. "
+        "form_fingerprint reads your private form (form) and answers with a fingerprint that "
+        "changes with its answers. A delete and forms_login_start wait until the operator "
+        "approves them."
     ),
     "parameters": {
         "type": "object",
@@ -166,6 +202,11 @@ SCHEMA = {
             "path": {
                 "type": "string",
                 "description": "Nextcloud folder for share_upload, e.g. /Uploads",
+            },
+            "form": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Form id for form_fingerprint",
             },
             "username": {"type": "string"},
             "url": {"type": "string"},
@@ -188,9 +229,17 @@ def approval_gate(tool_name: str, args: dict, **_: object) -> dict | None:
         args: its arguments.
 
     Returns:
-        The Hermes approve directive for a vault delete, else None.
+        The Hermes approve directive for a vault delete or a new Forms
+        sign-in, else None.
     """
-    if tool_name != TOOL_NAME or (args or {}).get("action") != "delete":
+    action = (args or {}).get("action") if tool_name == TOOL_NAME else None
+    if action == "forms_login_start":
+        return {
+            "action": "approve",
+            "message": "Create a Nextcloud app password for the Forms watch",
+            "rule_key": f"{TOOL_NAME}:{action}",
+        }
+    if action != "delete":
         return None
     entry = str(args.get("entry") or "")
     return {
@@ -235,20 +284,23 @@ def main(
     attach.add_argument("entry")
     attach.add_argument("name")
     attach.add_argument("source")
+    watch = commands.add_parser("form-fingerprint")
+    watch.add_argument("form", type=int)
     options = parser.parse_args(argv)
+    environment = dict(os.environ) if env is None else env
     try:
-        vault = store.Vault(
-            store.Settings(dict(os.environ) if env is None else env), runner
-        )
+        vault = store.Vault(store.Settings(environment), runner)
         if options.command == "init":
             print(vault.init())
         elif options.command == "env":
             lines = vault.exports()
             if lines:
                 print("\n".join(lines))
+        elif options.command == "form-fingerprint":
+            print(forms.fingerprint(vault, _forms_entry(environment), options.form))
         else:
             print(vault.import_file(options.entry, options.name, options.source))
-    except store.VaultError as error:
+    except (store.VaultError, forms.FormsError) as error:
         print(f"vault: {error}", file=sys.stderr)
         return 1
     return 0

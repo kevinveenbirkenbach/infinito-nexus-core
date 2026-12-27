@@ -97,6 +97,15 @@ hermes_vault_keepass:
       target: /opt/data/plugins/infinito-vault/keepass.py
       when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool }}"
 
+hermes_vault_forms:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'nextcloud_forms.py' ] | path_join }}"
+  mode: "0644"
+  mounts:
+    - service: hermes
+      target: /opt/data/plugins/infinito-vault/nextcloud_forms.py
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool }}"
+
 hermes_vault_manifest:
   type: config
   source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'plugin.yaml' ] | path_join }}"
