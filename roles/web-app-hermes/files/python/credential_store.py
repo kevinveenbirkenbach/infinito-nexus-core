@@ -444,10 +444,11 @@ class Vault:
             raise VaultError(f"{variable} spans lines")
         self.set_secrets("import-env", {entry: value})
 
-    def set_secrets(self, action: str, values: dict) -> None:
+    def set_secrets(self, action: str, values: dict, username: str = "") -> None:
         """Args:
             action: the action name for the audit log.
             values: the password per entry; missing entries are created.
+            username: the user name of these entries, empty to keep it.
 
         Raises:
             VaultError: a write kept conflicting; the error never names a value.
@@ -462,7 +463,14 @@ class Vault:
                     self._groups(database, entry)
                 command = "add" if new else "edit"
                 self.keepass.run(
-                    command, "-q", "-p", "--", database, entry, secrets=(value,)
+                    command,
+                    "-q",
+                    "-p",
+                    *keepass.changes(username, "", ""),
+                    "--",
+                    database,
+                    entry,
+                    secrets=(value,),
                 )
 
         self._write(action, ",".join(values), operation)

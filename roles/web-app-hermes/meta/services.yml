@@ -83,6 +83,7 @@ hermes:
     importable_env:
       - GITHUB_TOKEN
     shareable_paths: []
+    forms_entry: ""
   matrix:
     enabled: false
     homeserver: ""
