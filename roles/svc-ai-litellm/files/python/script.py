@@ -164,7 +164,7 @@ def run_probe(settings, keys, run):
         input=json.dumps(request),
         capture_output=True,
         text=True,
-        timeout=timeout * 2 + 30,
+        timeout=timeout * 4 + 30,
         check=False,
     )
     if result.returncode != 0:

@@ -36,6 +36,7 @@ litellm:
     probes:
       anthropic:
         url: https://api.anthropic.com/v1/models # nocheck: url
+        credit_url: https://api.anthropic.com/v1/messages/count_tokens # nocheck: url
         auth: x-api-key
       openai:
         url: https://api.openai.com/v1/models # nocheck: url
