@@ -18,6 +18,15 @@ RETRIES=20
 SLEEP_SECONDS=6
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+if [[ "${MCP_TEST_ENABLED}" == "true" ]]; then
+    started="$(container inspect --type container --format '{{.State.StartedAt}}' "${MCP_CLIENT_CONTAINER}")"
+    log="$(container logs --since "${started}" "${MCP_CLIENT_CONTAINER}" 2>&1)"
+    if grep -qE "parking until (they|its credentials) change" <<<"${log}"; then
+        echo "[FAIL] the running agent gave up on an MCP server that refused its credentials" >&2
+        exit 1
+    fi
+fi
+
 if [[ "${WEBAPP_TEST_ENABLED}" == "true" ]]; then
     bash "${here}/webapp.sh"
 fi

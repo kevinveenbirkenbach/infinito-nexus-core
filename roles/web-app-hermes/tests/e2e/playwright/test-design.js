@@ -69,9 +69,14 @@ exports.register = function (shared) {
     for (const mode of MODES) {
       await chooseMode(page, mode);
       for (const [webappToken, designToken] of Object.entries(WEBAPP_TOKENS)) {
-        expect(await tokenValue(page, webappToken, "background-color"), `${webappToken} ${mode}`).toBe(
-          await tokenValue(page, designToken, "background-color"),
-        );
+        await expect
+          .poll(
+            async () =>
+              (await tokenValue(page, webappToken, "background-color")) ===
+              (await tokenValue(page, designToken, "background-color")),
+            { message: `${webappToken} ${mode}`, timeout: resolveTimeout(15_000) },
+          )
+          .toBe(true);
       }
     }
   });

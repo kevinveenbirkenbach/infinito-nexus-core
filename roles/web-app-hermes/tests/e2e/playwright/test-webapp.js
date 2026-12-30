@@ -36,6 +36,10 @@ function hostOf(address) {
   }
 }
 
+function withoutSpace(text) {
+  return text.replace(/\s+/g, "");
+}
+
 /**
  * Args:
  *   shared: helpers of `_shared.js`.
@@ -52,22 +56,23 @@ function isOwnHost(shared, host) {
 /**
  * Args:
  *   page: signed-in Playwright page.
- *   shared: helpers of `_shared.js`.
  *   file: `{ name, mimeType, buffer }` a person picks from the disk.
  *
  * Returns:
  *   The status the upload was answered with.
  */
-async function attach(page, shared, file) {
+async function attach(page, file) {
   await page.getByRole("button", { name: "Add files or links", exact: true }).click();
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser", { timeout: resolveTimeout(30_000) }),
     page.getByRole("menuitem", { name: "Files and photos" }).click(),
   ]);
   const [answer] = await Promise.all([
-    page.waitForResponse((response) => response.url().startsWith(`${shared.env.baseUrl}/api/chat/`), {
-      timeout: resolveTimeout(120_000),
-    }),
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" && new URL(response.url()).pathname === "/api/chat/file-upload",
+      { timeout: resolveTimeout(120_000) },
+    ),
     chooser.setFiles(file),
   ]);
   return answer.status();
@@ -215,19 +220,27 @@ exports.register = function (shared) {
     const field = await shared.signIn(page);
     const words = `Say hello ${Date.now()}`;
     await field.fill(words);
-    await page.locator(`${shared.COMPOSER} button[aria-label='Send']`).click();
+    await expect(page.locator(`${shared.COMPOSER} button[aria-label='Send']`)).toBeEnabled({
+      timeout: resolveTimeout(60_000),
+    });
+    await field.press("Enter");
     const answer = page.locator(ASSISTANT).last();
-    await expect(answer, "the answer must appear without a reload").toHaveText(/\S/, {
+    await expect(answer, "the answer must appear without a reload").toHaveText(/^(?!\s*Waiting for )[\s\S]*\S/, {
       timeout: resolveTimeout(TALK_TIMEOUT_MS),
     });
     await expect(page.locator(`${shared.COMPOSER} button[aria-label='Stop']`)).toHaveCount(0, {
       timeout: resolveTimeout(TALK_TIMEOUT_MS),
     });
-    const said = (await answer.innerText()).trim();
+    const said = withoutSpace(await answer.innerText());
 
     await page.reload();
     await expect(page.locator(PERSON).filter({ hasText: words })).toBeVisible({ timeout: resolveTimeout(120_000) });
-    await expect(page.locator(ASSISTANT).last()).toContainText(said, { timeout: resolveTimeout(60_000) });
+    await expect
+      .poll(async () => withoutSpace(await page.locator(ASSISTANT).last().innerText()), {
+        message: "the answer must still be there after the reload",
+        timeout: resolveTimeout(60_000),
+      })
+      .toContain(said);
 
     await gotoOnion(page, `${shared.env.baseUrl}/#/settings?tab=gateway`);
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
@@ -241,10 +254,10 @@ exports.register = function (shared) {
     test.setTimeout(resolveTimeout(420_000));
     await shared.signIn(page);
     expect(
-      await attach(page, shared, { name: "large.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(FILE_BYTES, 1) }),
+      await attach(page, { name: "large.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(FILE_BYTES, 1) }),
       "the file",
     ).toBe(200);
-    expect(await attach(page, shared, { name: "dot.png", mimeType: "image/png", buffer: PICTURE }), "the picture").toBe(200);
+    expect(await attach(page, { name: "dot.png", mimeType: "image/png", buffer: PICTURE }), "the picture").toBe(200);
   });
 
   test("administrator: the page may ask for the microphone and stays on this platform", async ({ page }) => {

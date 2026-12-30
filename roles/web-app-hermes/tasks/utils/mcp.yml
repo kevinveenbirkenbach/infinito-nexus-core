@@ -38,3 +38,9 @@
 
 - name: "🔄 Start the stack so the agent reads the config"
   ansible.builtin.meta: flush_handlers
+
+- name: "🔁 Reach the MCP servers that refused {{ application_id }} too early"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/web-app-hermes/tasks/utils/mcp_refused.yml') }}"
+  when:
+    - MCP_RECONCILE_STRICT | bool
+    - HERMES_MCP_SERVERS | length > 0

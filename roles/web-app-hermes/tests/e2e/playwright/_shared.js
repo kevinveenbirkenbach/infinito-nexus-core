@@ -18,6 +18,8 @@ const env = {
 
 const COMPOSER = "[data-slot='composer-root']";
 const FIRST_RUN = "[data-slot='discovery-splash']";
+const ONBOARDING = ".onboarding-v2";
+const FIRST_RUN_MARKS = "hermes.desktop.guidance.v1";
 
 async function beforeEach() {}
 
@@ -52,17 +54,26 @@ async function openSignIn(page) {
  */
 async function openTalk(page) {
   const field = page.locator(`${COMPOSER} [contenteditable='true']`).filter({ visible: true }).first();
-  await expect(field).toBeVisible({ timeout: resolveTimeout(120_000) });
+  await page
+    .locator(`${COMPOSER}, ${FIRST_RUN}`)
+    .first()
+    .waitFor({ state: "attached", timeout: resolveTimeout(120_000) });
   await expect
     .poll(
       async () => {
-        const layers = await page.locator(FIRST_RUN).count();
-        if (layers > 0) await page.keyboard.press("Escape");
-        return layers;
+        if (await page.locator(FIRST_RUN).count()) await page.keyboard.press("Escape");
+        const stored = await page.evaluate((key) => localStorage.getItem(key), FIRST_RUN_MARKS);
+        if (stored === null) return false;
+        const marks = JSON.parse(stored);
+        return Boolean(marks.firstTimeSplash && marks.renameSplash);
       },
-      { message: "the first-run layer must close", timeout: resolveTimeout(60_000) },
+      { message: "the first-run layers must be settled", timeout: resolveTimeout(60_000) },
     )
-    .toBe(0);
+    .toBe(true);
+  await expect(page.locator(`${FIRST_RUN}, ${ONBOARDING}`).filter({ visible: true })).toHaveCount(0, {
+    timeout: resolveTimeout(60_000),
+  });
+  await expect(field).toBeVisible({ timeout: resolveTimeout(60_000) });
   return field;
 }
 
